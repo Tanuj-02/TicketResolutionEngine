@@ -1,0 +1,51 @@
+
+package com.runtimerangers.ticketresolutionengine.mapper;
+
+import com.runtimerangers.ticketresolutionengine.entity.Ticket;
+import com.runtimerangers.ticketresolutionengine.entity.User;
+import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
+
+import org.springframework.stereotype.Component;
+
+@Component
+public class TicketMapper {
+
+    public TicketResponse toResponse(Ticket ticket) {
+
+        User creator = ticket.getCreatedBy();
+
+        User agent = ticket.getAssignedAgent();
+
+        return new TicketResponse(
+
+                ticket.getId(),
+
+                ticket.getTicketCode(),
+
+                ticket.getTitle(),
+
+                ticket.getDescription(),
+
+                ticket.getCategory().getId(),
+
+                ticket.getCategory().getName(),
+
+                ticket.getPriority(),
+
+                ticket.getStatus(),
+
+                creator.getId(),
+
+                creator.getFullName(),
+
+                agent != null ? agent.getId() : null,
+
+                agent != null ? agent.getFullName() : null,
+
+                ticket.getCreatedAt(),
+
+                ticket.getUpdatedAt()
+
+        );
+    }
+}
