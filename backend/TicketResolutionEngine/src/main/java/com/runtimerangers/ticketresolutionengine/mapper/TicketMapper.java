@@ -1,4 +1,3 @@
-
 package com.runtimerangers.ticketresolutionengine.mapper;
 
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
