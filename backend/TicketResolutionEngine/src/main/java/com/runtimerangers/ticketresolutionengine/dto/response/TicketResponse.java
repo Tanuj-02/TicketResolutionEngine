@@ -1,7 +1,7 @@
 
 package com.runtimerangers.ticketresolutionengine.dto.response;
 
-import com.runtimerangers.ticketresolutionengine.enums.TicketPriority;
+import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 
 import java.time.LocalDateTime;

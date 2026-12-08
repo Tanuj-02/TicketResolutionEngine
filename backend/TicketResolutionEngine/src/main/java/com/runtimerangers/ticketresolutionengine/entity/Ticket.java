@@ -91,7 +91,7 @@ public class Ticket {
             nullable = false,
             length = 20
     )
-    private TicketPriority priority;
+    private Priority priority;
 
 
     // Ticket Status
