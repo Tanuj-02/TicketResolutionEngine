@@ -5,7 +5,7 @@ package com.runtimerangers.ticketresolutionengine.entity;
 
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
-import com.runtimerangers.ticketresolutionengine.enums.TicketCategory;
+import com.runtimerangers.ticketresolutionengine.entity.TicketCategory;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import jakarta.persistence.*;
 
@@ -40,7 +40,7 @@ import java.time.LocalDateTime;
 )
 @Getter
 @Setter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@NoArgsConstructor
 public class Ticket {
 
     // Primary Key
@@ -94,7 +94,7 @@ public class Ticket {
             nullable = false,
             length = 20
     )
-    private TicketPriority priority;
+    private Priority priority;
 
 
     // Ticket Status
