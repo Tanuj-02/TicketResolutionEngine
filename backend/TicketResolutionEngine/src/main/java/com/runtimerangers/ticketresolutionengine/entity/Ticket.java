@@ -1,8 +1,5 @@
 package com.runtimerangers.ticketresolutionengine.entity;
 
-
-
-
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.enums.TicketCategory;
@@ -105,6 +102,9 @@ public class Ticket {
             length = 20
     )
     private TicketStatus status = TicketStatus.OPEN;
+
+    @Column(name = "resolution", columnDefinition = "TEXT")
+    private String resolution;
 
 
     // Employee Who Created Ticket
