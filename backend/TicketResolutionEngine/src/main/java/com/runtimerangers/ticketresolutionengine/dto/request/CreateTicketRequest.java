@@ -3,7 +3,7 @@ package com.runtimerangers.ticketresolutionengine.dto.request;
 
 
 
-import com.runtimerangers.ticketresolutionengine.enums.TicketPriority;
+import com.runtimerangers.ticketresolutionengine.enums.Priority;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,7 +31,7 @@ public record CreateTicketRequest(
         Long categoryId,
 
         @NotNull(message = "Priority is required")
-        TicketPriority priority
+        Priority priority
 
 ) {
 }
