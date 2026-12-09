@@ -35,11 +35,11 @@ public class TicketMapper {
 
                 creator.getId(),
 
-                creator.getFullName(),
+                creator.getUsername(),
 
                 agent != null ? agent.getId() : null,
 
-                agent != null ? agent.getFullName() : null,
+                agent != null ? agent.getUsername() : null,
 
                 ticket.getCreatedAt(),
 
