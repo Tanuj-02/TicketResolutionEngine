@@ -3,6 +3,7 @@ import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
 
 
 import com.runtimerangers.ticketresolutionengine.entity.User;
+import com.runtimerangers.ticketresolutionengine.security.CustomUserDetails;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -21,11 +22,6 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(()->
                         new UsernameNotFoundException("User not found with email: " +email));
-        return org.springframework.security.core.userdetails.User
-                .withUsername(user.getEmail())
-                .password(user.getPassword())
-                .authorities("ROLE_" + user.getRole().name())
-                .disabled(!user.isEnabled())
-                .build();
+        return new CustomUserDetails(user);
     }
 }
