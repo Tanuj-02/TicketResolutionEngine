@@ -20,7 +20,7 @@ public record TicketResponse(
 
         String categoryName,
 
-        TicketPriority priority,
+        Priority priority,
 
         TicketStatus status,
 
