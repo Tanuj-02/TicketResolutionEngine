@@ -73,7 +73,7 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         //Support agent endpoints
                         .requestMatchers("/api/agents/**")
-                        .hasAnyRole("ADMIN", "SUPPORT_AGENT")
+                        .hasAnyRole("ADMIN", "AGENT")
 
                         .anyRequest().authenticated()
                 )

@@ -2,7 +2,6 @@ package com.runtimerangers.ticketresolutionengine.entity;
 
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
-import com.runtimerangers.ticketresolutionengine.enums.TicketCategory;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import jakarta.persistence.*;
 
@@ -164,5 +163,17 @@ public class Ticket {
         updatedAt = LocalDateTime.now();
 
     }
-
+    public Ticket(
+            String title,
+            String description,
+            TicketCategory category,
+            Priority priority,
+            User createdBy
+    ) {
+        this.title = title;
+        this.description = description;
+        this.category = category;
+        this.priority = priority;
+        this.createdBy = createdBy;
+    }
 }
