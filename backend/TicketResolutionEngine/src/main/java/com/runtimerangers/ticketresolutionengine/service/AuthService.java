@@ -1,5 +1,7 @@
 package com.runtimerangers.ticketresolutionengine.service;
 
+import com.runtimerangers.ticketresolutionengine.exception.*;
+
 import com.runtimerangers.ticketresolutionengine.dto.request.LoginRequestDto;
 import com.runtimerangers.ticketresolutionengine.dto.request.RegisterRequestDto;
 import com.runtimerangers.ticketresolutionengine.dto.response.LoginResponseDto;
@@ -7,13 +9,13 @@ import com.runtimerangers.ticketresolutionengine.dto.response.RegisterResponseDt
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
-import org.springframework.http.HttpStatus;
+
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+
 
 @Service
 public class AuthService {
@@ -40,13 +42,11 @@ public class AuthService {
                     )
             );
         } catch (BadCredentialsException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Invalid email or password"
+            throw new UnauthorizedException("Invalid email or password"
             );
         }
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user not found"));
 
         String token = jwtService.generateToken(
                 user.getId(),
@@ -67,15 +67,11 @@ public class AuthService {
     public RegisterResponseDto register(RegisterRequestDto request) {
         //check duplicate
         if (userRepository.existsByUsername(request.getUsername())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Username already exists"
+            throw new ConflictException("Username already exists"
             );
         }
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Email already exists"
+            throw new ConflictException("Email already exists"
             );
         }
         User user = User.builder()

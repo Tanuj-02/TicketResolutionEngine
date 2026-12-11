@@ -1,8 +1,5 @@
 package com.runtimerangers.ticketresolutionengine.dto.request;
 
-
-
-
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 
 import jakarta.validation.constraints.NotBlank;
@@ -35,4 +32,3 @@ public record CreateTicketRequest(
 
 ) {
 }
-

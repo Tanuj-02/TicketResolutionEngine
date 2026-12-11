@@ -1,5 +1,13 @@
 package com.runtimerangers.ticketresolutionengine.service;
 
+import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
+
+import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+
+import com.runtimerangers.ticketresolutionengine.exception.*;
+
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
@@ -9,13 +17,25 @@ import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
 
-import org.springframework.http.HttpStatus;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
+
 
 @Service
 public class AdminService {
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public UserRoleResponse updateUserRole(
+            Long userId, UpdateUserRoleRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        user.setRole(request.role());
+        userRepository.save(user);
+        return new UserRoleResponse(
+                user.getId(), user.getUsername(), user.getEmail(), user.getRole());
+    }
 
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
@@ -34,24 +54,18 @@ public class AdminService {
 
         // Find ticket
         Ticket ticket = ticketRepository.findById(request.getTicketId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Ticket not found"
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"
                 ));
 
         // Find agent and validate role
         User agent = userRepository
                 .findByIdAndRole(request.getAssigneeId(), Role.AGENT)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Agent not found"
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"
                 ));
 
         // Check whether agent is active
         if (!agent.isEnabled()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Agent is disabled"
+            throw new BadRequestException("Agent is disabled"
             );
         }
 

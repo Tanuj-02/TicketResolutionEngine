@@ -1,5 +1,7 @@
 package com.runtimerangers.ticketresolutionengine.service;
 
+import com.runtimerangers.ticketresolutionengine.exception.*;
+
 import com.runtimerangers.ticketresolutionengine.dto.request.ResolutionRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.StatusUpdateRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
@@ -7,10 +9,10 @@ import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 
-import org.springframework.http.HttpStatus;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
+
 
 import java.util.List;
 
@@ -47,9 +49,7 @@ public class AgentService {
         TicketStatus requestedStatus = request.status();
 
         if (currentStatus == null || requestedStatus == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Current and requested status are required"
+            throw new BadRequestException("Current and requested status are required"
             );
         }
 
@@ -64,9 +64,7 @@ public class AgentService {
                         && requestedStatus == TicketStatus.CLOSED);
 
         if (!allowed) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid status transition: "
+            throw new BadRequestException("Invalid status transition: "
                             + currentStatus + " -> " + requestedStatus
             );
         }
@@ -86,9 +84,7 @@ public class AgentService {
         Ticket ticket = getAssignedTicket(agentId, ticketId);
 
         if (ticket.getStatus() != TicketStatus.IN_PROGRESS) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Only IN_PROGRESS tickets can be resolved"
+            throw new BadRequestException("Only IN_PROGRESS tickets can be resolved"
             );
         }
 
@@ -102,9 +98,7 @@ public class AgentService {
 
         return ticketRepository
                 .findByIdAndAssignedAgent_Id(ticketId, agentId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Ticket not found for this agent"
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found for this agent"
                 ));
     }
 
@@ -125,4 +119,3 @@ public class AgentService {
         );
     }
 }
-

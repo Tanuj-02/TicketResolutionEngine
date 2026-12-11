@@ -1,6 +1,5 @@
 package com.runtimerangers.ticketresolutionengine.entity;
 
-import com.openai.models.responses.EasyInputMessage;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
@@ -8,8 +7,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
-
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
+
 @Entity
 @Table(name ="users")
 @Getter
@@ -47,23 +48,10 @@ public class User {
     private boolean enabled = true;
 
     @Column(nullable = false, updatable = false)
+    @CreationTimestamp
     private LocalDateTime createdAt;
 
+    @UpdateTimestamp
     private LocalDateTime updatedAt;
-
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-
-        if (role == null) {
-            role = Role.USER;
-        }
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
 
 }

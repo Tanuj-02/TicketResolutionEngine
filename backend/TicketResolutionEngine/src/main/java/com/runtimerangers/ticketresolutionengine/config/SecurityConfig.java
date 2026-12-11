@@ -16,10 +16,22 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
+import org.springframework.security.web.firewall.StrictHttpFirewall;
+import java.util.List;
 
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    @Bean
+    public WebSecurityCustomizer queryMethodSupport() {
+        var firewall = new StrictHttpFirewall();
+        firewall.setAllowedHttpMethods(List.of(
+                "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "QUERY"));
+        return web -> web.httpFirewall(firewall);
+    }
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final CustomUserDetailsService userDetailService;
@@ -49,7 +61,8 @@ public class SecurityConfig {
     }
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+            HttpSecurity http,
+            @org.springframework.beans.factory.annotation.Value("${springdoc.swagger-ui.path:/docs}") String swaggerUiPath) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
@@ -66,7 +79,8 @@ public class SecurityConfig {
                                 "/error",
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
-                                "/swagger-ui.html"
+                                swaggerUiPath,
+                                swaggerUiPath + "/**"
                         ).permitAll()
                         //Admin endpoints
                         .requestMatchers("/api/admin/**")
@@ -75,16 +89,23 @@ public class SecurityConfig {
                         .requestMatchers("/api/agents/**")
                         .hasAnyRole("ADMIN", "AGENT")
 
+                        .requestMatchers(HttpMethod.valueOf("QUERY"), "/api/tickets/solved")
+                        .hasRole("ADMIN")
+
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint((request, response, authException) -> {
-                            response.sendError(
-                                    HttpServletResponse.SC_UNAUTHORIZED,
-                                    "Unauthorized: Please provide a valid JWT token"
-                            );
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"message\":\"Please provide a valid JWT token\"}");
                         })
                 )
+                .exceptionHandling(exceptions -> exceptions.accessDeniedHandler((request, response, ex) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"message\":\"You do not have permission to perform this action\"}");
+                }))
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
