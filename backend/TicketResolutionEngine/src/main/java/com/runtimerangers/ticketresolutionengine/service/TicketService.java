@@ -1,43 +1,41 @@
 
 package com.runtimerangers.ticketresolutionengine.service;
-
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.runtimerangers.ticketresolutionengine.exception.*;
-
 import com.runtimerangers.ticketresolutionengine.dto.request.CreateTicketRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateTicketRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.SolvedTicketResponse;
-
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.entity.TicketCategory;
-
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
-
 import com.runtimerangers.ticketresolutionengine.mapper.TicketMapper;
-
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
 import com.runtimerangers.ticketresolutionengine.repository.TicketCategoryRepository;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-
-
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-
-
 import java.util.UUID;
 import com.runtimerangers.ticketresolutionengine.dto.request.RelatedTicketsRequest;
 import java.util.List;
 
 @Service
 public class TicketService {
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public TicketResponse changeCategory(Long ticketId, RelatedTicketsRequest request) {
+        Ticket ticket = findTicket(ticketId);
+        TicketCategory category = categoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"));
+        ticket.setCategory(category);
+        return ticketMapper.toResponse(ticketRepository.save(ticket));
+    }
 
     private final TicketRepository ticketRepository;
 

@@ -1,39 +1,27 @@
 
 package com.runtimerangers.ticketresolutionengine.controller;
-
+import org.springframework.security.access.prepost.PreAuthorize;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Hidden;
-
-
 import com.runtimerangers.ticketresolutionengine.exception.*;
 import org.springframework.http.HttpStatus;
-
 import com.runtimerangers.ticketresolutionengine.dto.request.CreateTicketRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateTicketRequest;
-
 import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
-
 import com.runtimerangers.ticketresolutionengine.service.TicketService;
 import com.runtimerangers.ticketresolutionengine.service.TicketSuggestionService;
 import com.runtimerangers.ticketresolutionengine.dto.response.TicketSuggestionResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.SolvedTicketResponse;
-
 import jakarta.validation.Valid;
 import com.runtimerangers.ticketresolutionengine.dto.request.RelatedTicketsRequest;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
-
-
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.security.core.Authentication;
-
 import org.springframework.web.bind.annotation.*;
 
 @Tag(name = "Tickets")
@@ -41,6 +29,14 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/tickets")
 public class TicketController {
+
+    @PatchMapping("/{ticketId}/category")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Move a ticket to the correct category (ADMIN)")
+    public ResponseEntity<TicketResponse> changeCategory(
+            @PathVariable Long ticketId, @Valid @RequestBody RelatedTicketsRequest request) {
+        return ResponseEntity.ok(ticketService.changeCategory(ticketId, request));
+    }
 
     private final TicketService ticketService;
     private final TicketSuggestionService ticketSuggestionService;

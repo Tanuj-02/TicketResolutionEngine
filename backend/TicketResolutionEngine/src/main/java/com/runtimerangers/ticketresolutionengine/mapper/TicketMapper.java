@@ -43,7 +43,9 @@ public class TicketMapper {
 
                 ticket.getCreatedAt(),
 
-                ticket.getUpdatedAt()
+                ticket.getUpdatedAt(),
+
+                ticket.getResolution()
         );
     }
 }

@@ -3,6 +3,7 @@ package com.runtimerangers.ticketresolutionengine.service;
 import com.runtimerangers.ticketresolutionengine.exception.*;
 
 import com.runtimerangers.ticketresolutionengine.dto.response.TicketSuggestionResponse;
+import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 
 
 import org.springframework.ai.chat.client.ChatClient;
@@ -31,6 +32,14 @@ public class TicketSuggestionService {
         var currentTicket = ticketService.getTicketById(ticketId, email);
         if (!currentTicket.categoryId().equals(request.categoryId())) {
             throw new BadRequestException("Category must match the current ticket.");
+        }
+
+        if (currentTicket.status() == TicketStatus.RESOLVED || currentTicket.status() == TicketStatus.CLOSED) {
+            throw new ConflictException("This ticket is already solved. Refer to its saved resolution.");
+        }
+
+        if ("Other".equalsIgnoreCase(currentTicket.categoryName())) {
+            return new TicketSuggestionResponse("An administrator needs to categorize this issue before related solutions can be suggested.", 0);
         }
 
         // 2. Ask TicketService for solved tickets in the requested category.

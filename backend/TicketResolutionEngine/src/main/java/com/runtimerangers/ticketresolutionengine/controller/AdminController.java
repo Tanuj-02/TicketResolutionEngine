@@ -1,20 +1,18 @@
 package com.runtimerangers.ticketresolutionengine.controller;
-
+import org.springframework.data.domain.Pageable;
+import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
+import com.runtimerangers.ticketresolutionengine.enums.Role;
+import org.springframework.data.domain.Page;
+import org.springframework.data.web.PageableDefault;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
-
 import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
-
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
-
-
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
 import com.runtimerangers.ticketresolutionengine.service.AdminService;
-
 import jakarta.validation.Valid;
-
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +21,16 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
+
+    @GetMapping("/users")
+    @Operation(summary = "Search users by name or email, optionally filtering role and enabled status (ADMIN)")
+    public Page<UserSummaryResponse> getUsers(
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) Boolean enabled,
+            @PageableDefault(size = 10, sort = "username") Pageable pageable) {
+        return adminService.getUsers(search, role, enabled, pageable);
+    }
 
     @PatchMapping("/users/{userId}/role")
     @Operation(summary = "Change any user's role (ADMIN)")
