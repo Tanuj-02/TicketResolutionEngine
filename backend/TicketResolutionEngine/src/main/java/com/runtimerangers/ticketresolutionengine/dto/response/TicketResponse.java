@@ -34,7 +34,9 @@ public record TicketResponse(
 
         LocalDateTime createdAt,
 
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+
+        String resolution
 
 ) {
 }
