@@ -13,6 +13,9 @@ import lombok.Setter;
 @Builder
 public class CategoryRequest {
 
+    @jakarta.validation.constraints.NotBlank
+    @jakarta.validation.constraints.Size(max = 100)
     private String name;
+    @jakarta.validation.constraints.Size(max = 500)
     private String description;
 }

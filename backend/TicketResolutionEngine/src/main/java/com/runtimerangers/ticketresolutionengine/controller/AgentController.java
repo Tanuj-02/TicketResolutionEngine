@@ -1,5 +1,10 @@
 package com.runtimerangers.ticketresolutionengine.controller;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.Operation;
+
+
 import com.runtimerangers.ticketresolutionengine.dto.request.ResolutionRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.StatusUpdateRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
@@ -14,6 +19,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "Agent operations")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/agents")
 public class AgentController {
@@ -26,6 +33,7 @@ public class AgentController {
 
     // GET /api/agents/{agentId}/tickets
     @GetMapping("/tickets")
+    @Operation(summary = "List tickets assigned to you")
     public ResponseEntity<List<AgentTicketResponse>> getAssignedTickets(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         Long agentId = userDetails.getId();
@@ -36,6 +44,7 @@ public class AgentController {
 
     // PATCH /api/agents/{agentId}/tickets/{ticketId}/status
     @PatchMapping("/tickets/{ticketId}/status")
+    @Operation(summary = "Advance an assigned ticket status")
     public ResponseEntity<AgentTicketResponse> updateStatus(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long ticketId,
@@ -48,6 +57,7 @@ public class AgentController {
 
     // PUT /api/agents/{agentId}/tickets/{ticketId}/resolution
     @PutMapping("/tickets/{ticketId}/resolution")
+    @Operation(summary = "Save a resolution for an assigned ticket")
     public ResponseEntity<AgentTicketResponse> provideResolution(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long ticketId,
@@ -60,4 +70,3 @@ public class AgentController {
         );
     }
 }
-

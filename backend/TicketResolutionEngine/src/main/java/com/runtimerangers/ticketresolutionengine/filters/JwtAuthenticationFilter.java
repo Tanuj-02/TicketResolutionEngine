@@ -17,13 +17,14 @@ import java.io.IOException;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
-    private final JwtService jwtService;
+private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
             CustomUserDetailsService userDetailsService
     ) {
+
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
     }
@@ -47,9 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (!jwtService.validateToken(token)) {
             httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             httpServletResponse.setContentType("application/json");
-            httpServletResponse.getWriter().write(
-                    "{\"message\":\"Invalid or expired JWT token\"}"
-            );
+            httpServletResponse.getWriter().write("{\"message\":\"Invalid or expired credentials. Please sign in again\"}");
             return;
         }
 
@@ -64,10 +63,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 if (!userDetails.isEnabled()) {
                     httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    httpServletResponse.setContentType("application/json");
-                    httpServletResponse.getWriter().write(
-                            "{\"message\":\"User account is disabled\"}"
-                    );
+            httpServletResponse.setContentType("application/json");
+            httpServletResponse.getWriter().write("{\"message\":\"Invalid or expired credentials. Please sign in again\"}");
                     return;
                 }
 
@@ -85,9 +82,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (UsernameNotFoundException ex) {
             httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             httpServletResponse.setContentType("application/json");
-            httpServletResponse.getWriter().write(
-                    "{\"message\":\"User associated with JWT was not found\"}"
-            );
+            httpServletResponse.getWriter().write("{\"message\":\"Invalid or expired credentials. Please sign in again\"}");
             return;
         }
 

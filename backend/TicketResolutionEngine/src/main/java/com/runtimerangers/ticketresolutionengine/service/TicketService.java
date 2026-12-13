@@ -1,9 +1,12 @@
 
 package com.runtimerangers.ticketresolutionengine.service;
 
+import com.runtimerangers.ticketresolutionengine.exception.*;
+
 import com.runtimerangers.ticketresolutionengine.dto.request.CreateTicketRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateTicketRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.SolvedTicketResponse;
 
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.entity.User;
@@ -22,14 +25,16 @@ import com.runtimerangers.ticketresolutionengine.repository.TicketCategoryReposi
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-import org.springframework.http.HttpStatus;
+
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import org.springframework.web.server.ResponseStatusException;
+
 
 import java.util.UUID;
+import com.runtimerangers.ticketresolutionengine.dto.request.RelatedTicketsRequest;
+import java.util.List;
 
 @Service
 public class TicketService {
@@ -68,17 +73,13 @@ public class TicketService {
         User creator = getUserByEmail(currentUserEmail);
 
         if (creator.getRole() != Role.USER) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Only employees can create tickets"
+            throw new ForbiddenException("Only employees can create tickets"
             );
         }
 
         TicketCategory category = categoryRepository
                 .findById(request.categoryId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Category not found"
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"
                 ));
 
         Ticket ticket = new Ticket(
@@ -117,6 +118,22 @@ public class TicketService {
                 .map(ticketMapper::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public Page<SolvedTicketResponse> getSolvedTickets(String currentUserEmail, RelatedTicketsRequest request, Pageable pageable) {
+        checkAdmin(getUserByEmail(currentUserEmail));
+        return getSolvedTickets(request, pageable);
+    }
+
+    // Shared within the service layer; the HTTP entry point above checks admin access.
+    @Transactional(readOnly = true)
+    Page<SolvedTicketResponse> getSolvedTickets(RelatedTicketsRequest request, Pageable pageable) {
+        return ticketRepository.findSolvedTickets(
+                request.categoryId(), List.of(TicketStatus.RESOLVED, TicketStatus.CLOSED), pageable)
+                .map(ticket -> new SolvedTicketResponse(ticket.getId(), ticket.getTicketCode(),
+                        ticket.getTitle(), ticket.getDescription(), ticket.getCategory().getName(),
+                        ticket.getResolution(), ticket.getStatus()));
+    }
+
 
     // 3. GET MY TICKETS - EMPLOYEE
 
@@ -128,9 +145,7 @@ public class TicketService {
         User currentUser = getUserByEmail(currentUserEmail);
 
         if (currentUser.getRole() != Role.USER) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "This endpoint is available only to employees"
+            throw new ForbiddenException("This endpoint is available only to employees"
             );
         }
 
@@ -177,9 +192,7 @@ public class TicketService {
                 .equals(currentUser.getId())
                 || currentUser.getRole() != Role.USER) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "You cannot update this ticket"
+            throw new ForbiddenException("You cannot update this ticket"
             );
         }
 
@@ -187,17 +200,13 @@ public class TicketService {
         if (ticket.getStatus() != TicketStatus.OPEN
                 || ticket.getAssignedAgent() != null) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Only OPEN and unassigned tickets can be updated"
+            throw new ConflictException("Only OPEN and unassigned tickets can be updated"
             );
         }
 
         TicketCategory category = categoryRepository
                 .findById(request.categoryId())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Category not found"
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found"
                 ));
 
         ticket.setTitle(request.title());
@@ -230,18 +239,14 @@ public class TicketService {
                 currentUser.getRole() == Role.ADMIN;
 
         if (!owner && !admin) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "You cannot delete this ticket"
+            throw new ForbiddenException("You cannot delete this ticket"
             );
         }
 
         if (ticket.getStatus() != TicketStatus.OPEN
                 || ticket.getAssignedAgent() != null) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Only OPEN and unassigned tickets can be deleted"
+            throw new ConflictException("Only OPEN and unassigned tickets can be deleted"
             );
         }
 
@@ -255,9 +260,7 @@ public class TicketService {
     private User getUserByEmail(String email) {
 
         return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "Authenticated user not found"
+                .orElseThrow(() -> new UnauthorizedException("Authenticated user not found"
                 ));
     }
 
@@ -265,9 +268,7 @@ public class TicketService {
     private Ticket findTicket(Long ticketId) {
 
         return ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Ticket not found"
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"
                 ));
     }
 
@@ -275,9 +276,7 @@ public class TicketService {
     private void checkAdmin(User user) {
 
         if (user.getRole() != Role.ADMIN) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "Admin permission required"
+            throw new ForbiddenException("Admin permission required"
             );
         }
     }
@@ -301,9 +300,7 @@ public class TicketService {
 
         if (!admin && !owner && !assignedAgent) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN,
-                    "You are not allowed to view this ticket"
+            throw new ForbiddenException("You are not allowed to view this ticket"
             );
         }
     }

@@ -20,9 +20,14 @@ public class JwtConfig {
     private String jwtSecret;
     @Bean
     public SecretKey secretKey(){
-        byte[] keyBytes = Base64.getDecoder().decode(jwtSecret);
+        byte[] keyBytes;
+        try {
+            keyBytes = Base64.getDecoder().decode(jwtSecret);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException("JWT_SECRET must be a valid Base64 encoded key. Check your .env or run configuration.");
+        }
         if(keyBytes.length < 32){
-            throw new IllegalStateException("JWT secret must be 32 bytes long");
+            throw new IllegalStateException("JWT_SECRET must decode to at least 32 bytes");
         }
         return new SecretKeySpec(keyBytes,"HmacSHA256");
     }
