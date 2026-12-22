@@ -3,6 +3,7 @@ package com.runtimerangers.incident.service;
 
 import com.runtimerangers.incident.entity.Incident;
 import com.runtimerangers.incident.enums.ActivityType;
+import com.runtimerangers.incident.exception.ResourceNotFoundException;
 import com.runtimerangers.incident.repository.IncidentRepository;
 import com.runtimerangers.incident.security.CurrentUser;
 import jakarta.transaction.Transactional;
@@ -32,7 +33,7 @@ public class IncidentService {
 
         Incident incident = incidentRepository.findById(incidentId)
                 .orElseThrow(() ->
-                        new IllegalArgumentException("Incident not found"));
+                        new ResourceNotFoundException("Incident not found"));
 
         agentVerificationClient.verifyAgent(agentId);
 
