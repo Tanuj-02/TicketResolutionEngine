@@ -1,6 +1,6 @@
 
 import { useDispatch } from "react-redux";
-import { useNavigate } from "react-router";
+import { useNavigate } from "react-router-dom";
 
 import authService from "./authService";
 import { logout } from "./authSlice";
