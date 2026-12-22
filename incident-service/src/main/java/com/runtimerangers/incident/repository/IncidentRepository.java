@@ -23,4 +23,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
             """)
     Page<Incident> search(IncidentStatus status, IncidentSeverity severity, Long serviceId,
                           Long assignee, Long viewer, Pageable pageable);
+
+    Page<Incident> findByAssignedResponderId(Long assignedResponderId, Pageable pageable);
 }

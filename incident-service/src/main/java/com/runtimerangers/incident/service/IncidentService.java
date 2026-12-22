@@ -1,8 +1,11 @@
 package com.runtimerangers.incident.service;
 
+import com.runtimerangers.incident.dto.response.IncidentResponse;
+import com.runtimerangers.incident.dto.response.PageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.runtimerangers.incident.dto.CreateIncidentRequest;
 import com.runtimerangers.incident.dto.IncidentPage;
-import com.runtimerangers.incident.dto.IncidentResponse;
 import com.runtimerangers.incident.entity.Incident;
 import com.runtimerangers.incident.enums.ActivityType;
 import com.runtimerangers.incident.enums.IncidentSeverity;
@@ -25,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class IncidentService {
 
+    private static final int MAX_ACTIVITY_MESSAGE_LENGTH = 1000;
+
     private final IncidentRepository incidents;
     private final ApplicationServiceRepository catalog;
     private final ActivityRecorder activities;
@@ -32,7 +37,7 @@ public class IncidentService {
     private final CurrentUser currentUser;
 
     @Transactional
-    public IncidentResponse create(CreateIncidentRequest request, Authentication auth) {
+    public com.runtimerangers.incident.dto.IncidentResponse create(CreateIncidentRequest request, Authentication auth) {
         if (!hasRole(auth, "ROLE_ADMIN")) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "Administrator access required.");
@@ -60,7 +65,7 @@ public class IncidentService {
 
         incidents.save(incident);
         activities.record(incident, creatorId, ActivityType.CREATED, "Incident created.");
-        return IncidentResponse.from(incident);
+        return com.runtimerangers.incident.dto.IncidentResponse.from(incident);
     }
 
     public IncidentPage list(
@@ -78,21 +83,21 @@ public class IncidentService {
                 status, severity, serviceId, assignee, viewerId, PageRequest.of(page, size));
 
         return new IncidentPage(
-                result.map(IncidentResponse::from).getContent(),
+                result.map(com.runtimerangers.incident.dto.IncidentResponse::from).getContent(),
                 page,
                 size,
                 result.getTotalElements()
         );
     }
 
-    public IncidentResponse detail(Authentication auth, long id) {
+    public com.runtimerangers.incident.dto.IncidentResponse detail(Authentication auth, long id) {
         Long viewerId = responderScope(auth);
 
         Optional<Incident> incident = viewerId == null
                 ? incidents.findById(id)
                 : incidents.findByIdAndAssignedResponderId(id, viewerId);
 
-        return incident.map(IncidentResponse::from)
+        return incident.map(com.runtimerangers.incident.dto.IncidentResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Incident not found."));
     }
@@ -141,5 +146,134 @@ public class IncidentService {
                 && auth.isAuthenticated()
                 && auth.getAuthorities().stream()
                         .anyMatch(authority -> role.equals(authority.getAuthority()));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentResponse> getAssignedIncidents(Pageable pageable) {
+        Long responderId = currentUser.getUserId();
+
+        Page<IncidentResponse> page = incidents
+                .findByAssignedResponderId(responderId, pageable)
+                .map(IncidentResponse::from);
+
+        return PageResponse.from(page);
+    }
+
+    @Transactional
+    public IncidentResponse acknowledgeIncident(Long incidentId) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.acknowledge();
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        }
+
+        activities.record(
+                incident,
+                responderId,
+                ActivityType.ACKNOWLEDGED,
+                "Incident acknowledged"
+        );
+
+        incidents.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IncidentResponse investigateIncident(Long incidentId) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.investigate();
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        }
+
+        activities.record(
+                incident,
+                responderId,
+                ActivityType.INVESTIGATION_STARTED,
+                "Investigation started"
+        );
+
+        incidents.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IncidentResponse addInvestigationNote(Long incidentId, String note) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        if (incident.getStatus() != IncidentStatus.INVESTIGATING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Notes can only be added during investigation"
+            );
+        }
+
+        if (note == null || note.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Note cannot be blank");
+        }
+
+        String trimmedNote = note.trim();
+        if (trimmedNote.length() > MAX_ACTIVITY_MESSAGE_LENGTH) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Note must be at most " + MAX_ACTIVITY_MESSAGE_LENGTH + " characters"
+            );
+        }
+
+        activities.record(
+                incident,
+                responderId,
+                ActivityType.NOTE_ADDED,
+                trimmedNote
+        );
+
+        return IncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IncidentResponse resolveIncident(Long incidentId, String resolution) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.resolve(resolution);
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+
+        String activityMessage = "Incident resolved: " + incident.getResolution();
+        if (activityMessage.length() > MAX_ACTIVITY_MESSAGE_LENGTH) {
+            activityMessage = activityMessage.substring(0, MAX_ACTIVITY_MESSAGE_LENGTH - 3) + "...";
+        }
+
+        activities.record(
+                incident,
+                responderId,
+                ActivityType.RESOLVED,
+                activityMessage
+        );
+
+        incidents.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
+    private Incident getAssignedIncidentForResponder(Long incidentId, Long responderId) {
+        Incident incident = incidents.findById(incidentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found"));
+
+        if (!responderId.equals(incident.getAssignedResponderId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found");
+        }
+
+        return incident;
     }
 }
