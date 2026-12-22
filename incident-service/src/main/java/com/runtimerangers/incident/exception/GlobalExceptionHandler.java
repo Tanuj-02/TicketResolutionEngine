@@ -1,6 +1,7 @@
 package com.runtimerangers.incident.exception;
 
 import com.runtimerangers.incident.dto.response.ErrorResponse;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -9,10 +10,13 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -55,6 +59,42 @@ public class GlobalExceptionHandler {
             InvalidRequestException ex,
             HttpServletRequest request) {
         return buildError(HttpStatus.BAD_REQUEST, "BAD_REQUEST", safeMessage(ex.getMessage(), "Invalid request"), request);
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ErrorResponse> handleOptimisticLock(
+            Exception ex,
+            HttpServletRequest request) {
+        log.warn("Optimistic locking conflict on {} {}", request.getMethod(), request.getRequestURI());
+        return buildError(
+                HttpStatus.CONFLICT,
+                "CONCURRENT_UPDATE",
+                "This incident was modified by another user. Please refresh and try again.",
+                request);
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handlePessimisticLock(
+            PessimisticLockingFailureException ex,
+            HttpServletRequest request) {
+        log.warn("Pessimistic locking conflict on {} {}", request.getMethod(), request.getRequestURI());
+        return buildError(
+                HttpStatus.CONFLICT,
+                "CONFLICT",
+                "The resource is temporarily locked by another operation. Please retry.",
+                request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex,
+            HttpServletRequest request) {
+        log.warn("Data integrity violation on {} {}", request.getMethod(), request.getRequestURI());
+        return buildError(
+                HttpStatus.CONFLICT,
+                "CONFLICT",
+                "The request conflicts with existing data.",
+                request);
     }
 
     @ExceptionHandler(ResourceConflictException.class)
@@ -106,11 +146,24 @@ public class GlobalExceptionHandler {
             HandlerMethodValidationException ex,
             HttpServletRequest request) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();
+        ex.getBeanResults().forEach(result -> {
+            for (FieldError fieldError : result.getFieldErrors()) {
+                fieldErrors.putIfAbsent(
+                        fieldError.getField(),
+                        safeMessage(fieldError.getDefaultMessage(), "Invalid value"));
+            }
+        });
         ex.getParameterValidationResults().forEach(result -> {
             String paramName = result.getMethodParameter().getParameterName();
             String key = paramName != null ? paramName : "parameter";
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
-                fieldErrors.putIfAbsent(key, safeMessage(error.getDefaultMessage(), "Invalid value"));
+                if (error instanceof FieldError fieldError) {
+                    fieldErrors.putIfAbsent(
+                            fieldError.getField(),
+                            safeMessage(fieldError.getDefaultMessage(), "Invalid value"));
+                } else {
+                    fieldErrors.putIfAbsent(key, safeMessage(error.getDefaultMessage(), "Invalid value"));
+                }
             }
         });
         ErrorResponse body = ErrorResponse.validation(

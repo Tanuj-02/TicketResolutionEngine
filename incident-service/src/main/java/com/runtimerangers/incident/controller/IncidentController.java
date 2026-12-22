@@ -4,6 +4,7 @@ package com.runtimerangers.incident.controller;
 import com.runtimerangers.incident.dto.request.AssignIncidentRequest;
 import com.runtimerangers.incident.service.IncidentService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +22,7 @@ public class IncidentController {
     @PutMapping("/{incidentId}/assign")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<String> assignIncident(
-            @PathVariable Long incidentId,
+            @PathVariable @Positive(message = "Incident ID must be positive") Long incidentId,
             @Valid @RequestBody AssignIncidentRequest request) {
 
         incidentService.assignIncident(
