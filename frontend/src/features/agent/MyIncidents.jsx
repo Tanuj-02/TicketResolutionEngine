@@ -85,17 +85,22 @@ export default function MyIncidents() {
 
     async function handleResolve(incidentId) {
         const resolution = (resolutions[incidentId] || '').trim();
+
         if (!resolution) {
             setActionError('Enter a resolution before resolving an incident.');
             return;
         }
 
         setActionError('');
+        setActiveIncidentId(incidentId);
+
         try {
             await resolveIncident({ incidentId, resolution }).unwrap();
             await refetch();
         } catch (err) {
             setActionError(errorMessage(err));
+        } finally {
+            setActiveIncidentId(null);
         }
     }
 
@@ -245,7 +250,7 @@ export default function MyIncidents() {
                                             <button
                                                 type="button"
                                                 className="button button-primary"
-                                                disabled={busy || !resolution.trim()}
+                                                disabled={isIncidentBusy(incident.id) || !resolution.trim()}
                                                 onClick={() => handleResolve(incident.id)}
                                             >
                                                 Resolve incident
