@@ -4,24 +4,21 @@ package com.runtimerangers.incident.service;
 import com.runtimerangers.incident.entity.Incident;
 import com.runtimerangers.incident.enums.ActivityType;
 import com.runtimerangers.incident.repository.IncidentRepository;
+import com.runtimerangers.incident.security.CurrentUser;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@RequiredArgsConstructor
 public class IncidentClosureService {
 
     private final IncidentRepository incidentRepository;
     private final ActivityRecorder activityRecorder;
-
-    public IncidentClosureService(
-            IncidentRepository incidentRepository,
-            ActivityRecorder activityRecorder) {
-        this.incidentRepository = incidentRepository;
-        this.activityRecorder = activityRecorder;
-    }
+    private final CurrentUser currentUser;
 
     @Transactional
     public void closeIncident(Long incidentId) {
@@ -43,7 +40,7 @@ public class IncidentClosureService {
 
         activityRecorder.record(
                 incident,
-                null,
+                currentUser.getUserId(),
                 ActivityType.CLOSED,
                 "Incident closed by administrator"
         );
