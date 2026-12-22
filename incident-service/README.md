@@ -36,8 +36,9 @@ All paths below start with /api. These endpoints are assigned to their feature o
 | Vinayak | POST /incidents | Admin sends title, description, applicationServiceId and severity. Require active catalog entry. Generate a unique code and record CREATED. |
 | Vinayak | GET /incidents and GET /incidents/{id} | Admin sees all. Agent sees assigned only. Filter list by status, severity, applicationServiceId and assignedResponderId. |
 | Naman | POST /application-services, GET /application-services, PATCH /application-services/{id} | Admin creates name, environment and description. Patch supplied fields, including active. Unique name/environment. |
-| Naman | PATCH /incidents/{id}/assignment or /severity | Admin sends assignedResponderId or severity. Confirm responder is an enabled agent through Sahil's lookup. |
-| Naman | POST /incidents/{id}/close | Admin. Empty body. |
+| Naman | PATCH /incidents/{id}/assignment or PUT /incidents/{id}/assign | Admin assigns or reassigns an incident. Both endpoints use the same assignment operation and verify that the responder is an enabled agent. |
+| Naman | PATCH /incidents/{id}/severity | Admin updates incident severity. Record the authenticated admin's ID in the SEVERITY_CHANGED activity. |
+| Naman | PATCH /incidents/{id}/close | Admin closes a resolved incident. Record the authenticated admin's ID in the CLOSED activity. An incident that is not resolved returns 409 Conflict. |
 | Surendra | GET /incidents/assigned-to-me | Paginated list scoped to authenticated agent. |
 | Surendra | POST /incidents/{id}/acknowledge or /investigate | Assigned agent. Empty body. |
 | Surendra | POST /incidents/{id}/notes or /resolve | Assigned agent sends message or resolution, respectively. |
