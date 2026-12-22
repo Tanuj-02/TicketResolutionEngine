@@ -8,8 +8,10 @@ import com.runtimerangers.incident.repository.IncidentRepository;
 import com.runtimerangers.incident.security.CurrentUser;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class IncidentService {
@@ -66,6 +68,39 @@ public class IncidentService {
                 .map(IncidentResponse::from);
 
         return PageResponse.from(page);
+    }
+
+    @Transactional
+    public IncidentResponse acknowledgeIncident(Long incidentId) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.acknowledge();
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        }
+
+        activityRecorder.record(
+                incident,
+                responderId,
+                ActivityType.ACKNOWLEDGED,
+                "Incident acknowledged"
+        );
+
+        incidentRepository.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
+    private Incident getAssignedIncidentForResponder(Long incidentId, Long responderId) {
+        Incident incident = incidentRepository.findById(incidentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found"));
+
+        if (!responderId.equals(incident.getAssignedResponderId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found");
+        }
+
+        return incident;
     }
 
 }

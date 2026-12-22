@@ -4,6 +4,7 @@ import com.runtimerangers.incident.dto.response.IncidentResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
 import com.runtimerangers.incident.entity.ApplicationService;
 import com.runtimerangers.incident.entity.Incident;
+import com.runtimerangers.incident.enums.ActivityType;
 import com.runtimerangers.incident.enums.IncidentSeverity;
 import com.runtimerangers.incident.enums.IncidentStatus;
 import com.runtimerangers.incident.repository.IncidentRepository;
@@ -17,14 +18,20 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -108,5 +115,66 @@ class IncidentServiceTest {
 
         assertThat(transactional).isNotNull();
         assertThat(transactional.readOnly()).isTrue();
+    }
+
+    @Test
+    void acknowledgeIncident_transitionsOpenIncidentAndRecordsActivity() throws NoSuchMethodException {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.OPEN);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        IncidentResponse response = incidentService.acknowledgeIncident(10L);
+
+        assertThat(response.status()).isEqualTo(IncidentStatus.ACKNOWLEDGED);
+        assertThat(response.acknowledgedAt()).isNotNull();
+        verify(activityRecorder).record(incident, AGENT_ID, ActivityType.ACKNOWLEDGED, "Incident acknowledged");
+        verify(incidentRepository).save(incident);
+
+        Method method = IncidentService.class.getMethod("acknowledgeIncident", Long.class);
+        assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
+    void acknowledgeIncident_rejectsMissingIncidentWith404() {
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> incidentService.acknowledgeIncident(99L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        verifyNoInteractions(activityRecorder);
+    }
+
+    @Test
+    void acknowledgeIncident_rejectsOtherResponderWith404() {
+        Incident incident = buildIncident(10L, 999L, IncidentStatus.OPEN);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.acknowledgeIncident(10L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        assertThat(incident.getStatus()).isEqualTo(IncidentStatus.OPEN);
+        verifyNoInteractions(activityRecorder);
+        verifyNoMoreInteractions(incidentRepository);
+    }
+
+    @Test
+    void acknowledgeIncident_rejectsInvalidTransitionWith409() {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.ACKNOWLEDGED);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.acknowledgeIncident(10L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verifyNoInteractions(activityRecorder);
+        verifyNoMoreInteractions(incidentRepository);
     }
 }

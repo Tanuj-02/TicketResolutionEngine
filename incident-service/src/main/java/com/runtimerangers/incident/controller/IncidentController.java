@@ -4,14 +4,18 @@ import com.runtimerangers.incident.dto.request.AssignIncidentRequest;
 import com.runtimerangers.incident.dto.response.IncidentResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
 import com.runtimerangers.incident.service.IncidentService;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/incidents")
@@ -54,6 +58,24 @@ public class IncidentController {
 
         return ResponseEntity.ok(
                 incidentService.getAssignedIncidents(pageable));
+    }
+
+    @PostMapping("/{incidentId}/acknowledge")
+    @PreAuthorize("hasRole('AGENT')")
+    public ResponseEntity<IncidentResponse> acknowledgeIncident(
+            @PathVariable Long incidentId) {
+
+        return ResponseEntity.ok(
+                incidentService.acknowledgeIncident(incidentId));
+    }
+
+    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<Map<String, Object>> handleOptimisticLockConflict() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "status", HttpStatus.CONFLICT.value(),
+                "error", HttpStatus.CONFLICT.getReasonPhrase(),
+                "message", "Incident was modified by another request. Refresh and try again."
+        ));
     }
 
 }

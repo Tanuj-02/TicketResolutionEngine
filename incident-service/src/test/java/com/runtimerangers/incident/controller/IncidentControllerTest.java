@@ -11,10 +11,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -121,5 +125,59 @@ class IncidentControllerTest {
                 .andExpect(jsonPath("$.status").value(403));
 
         verifyNoInteractions(incidentService);
+    }
+
+    @Test
+    void acknowledgeIncident_returnsUpdatedIncidentForAgent() throws Exception {
+        when(incidentService.acknowledgeIncident(10L))
+                .thenReturn(sampleResponse(10L, IncidentStatus.ACKNOWLEDGED));
+
+        mockMvc.perform(post("/api/incidents/10/acknowledge")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("ACKNOWLEDGED"));
+
+        verify(incidentService).acknowledgeIncident(10L);
+    }
+
+    @Test
+    void acknowledgeIncident_returns401WhenUnauthenticated() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/acknowledge"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void acknowledgeIncident_returns403ForNonAgentRole() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/acknowledge")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        verifyNoInteractions(incidentService);
+    }
+
+    @Test
+    void acknowledgeIncident_maps404And409AndOptimisticLockConflict() throws Exception {
+        when(incidentService.acknowledgeIncident(99L))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found"));
+        mockMvc.perform(post("/api/incidents/99/acknowledge")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isNotFound());
+
+        when(incidentService.acknowledgeIncident(11L))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Expected OPEN but incident is ACKNOWLEDGED"));
+        mockMvc.perform(post("/api/incidents/11/acknowledge")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isConflict());
+
+        when(incidentService.acknowledgeIncident(12L))
+                .thenThrow(new ObjectOptimisticLockingFailureException("Incident", 12L));
+        mockMvc.perform(post("/api/incidents/12/acknowledge")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value("Incident was modified by another request. Refresh and try again."));
     }
 }
