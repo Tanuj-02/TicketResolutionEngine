@@ -224,4 +224,67 @@ class IncidentServiceTest {
         verifyNoInteractions(activityRecorder);
         verifyNoMoreInteractions(incidentRepository);
     }
+
+    @Test
+    void addInvestigationNote_recordsTrimmedNoteDuringInvestigation() throws NoSuchMethodException {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.INVESTIGATING);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        IncidentResponse response = incidentService.addInvestigationNote(10L, "  Checked DB pool metrics  ");
+
+        assertThat(response.status()).isEqualTo(IncidentStatus.INVESTIGATING);
+        verify(activityRecorder).record(incident, AGENT_ID, ActivityType.NOTE_ADDED, "Checked DB pool metrics");
+
+        Method method = IncidentService.class.getMethod("addInvestigationNote", Long.class, String.class);
+        assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
+    void addInvestigationNote_rejectsNoteOutsideInvestigatingWith409() {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.ACKNOWLEDGED);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.addInvestigationNote(10L, "Investigating"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verifyNoInteractions(activityRecorder);
+    }
+
+    @Test
+    void addInvestigationNote_rejectsBlankAndOversizedNoteWith400() {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.INVESTIGATING);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.addInvestigationNote(10L, "   "))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        String tooLong = "a".repeat(1001);
+        assertThatThrownBy(() -> incidentService.addInvestigationNote(10L, tooLong))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verifyNoInteractions(activityRecorder);
+    }
+
+    @Test
+    void addInvestigationNote_rejectsOtherResponderWith404() {
+        Incident incident = buildIncident(10L, 999L, IncidentStatus.INVESTIGATING);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.addInvestigationNote(10L, "Note"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        verifyNoInteractions(activityRecorder);
+    }
 }

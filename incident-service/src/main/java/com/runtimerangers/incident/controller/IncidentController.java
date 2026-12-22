@@ -1,5 +1,6 @@
 package com.runtimerangers.incident.controller;
 
+import com.runtimerangers.incident.dto.request.AddNoteRequest;
 import com.runtimerangers.incident.dto.request.AssignIncidentRequest;
 import com.runtimerangers.incident.dto.response.IncidentResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
@@ -76,6 +77,16 @@ public class IncidentController {
 
         return ResponseEntity.ok(
                 incidentService.investigateIncident(incidentId));
+    }
+
+    @PostMapping("/{incidentId}/notes")
+    @PreAuthorize("hasRole('AGENT')")
+    public ResponseEntity<IncidentResponse> addInvestigationNote(
+            @PathVariable Long incidentId,
+            @Valid @RequestBody AddNoteRequest request) {
+
+        return ResponseEntity.ok(
+                incidentService.addInvestigationNote(incidentId, request.note()));
     }
 
     @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})

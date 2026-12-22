@@ -4,6 +4,7 @@ import com.runtimerangers.incident.dto.response.IncidentResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
 import com.runtimerangers.incident.entity.Incident;
 import com.runtimerangers.incident.enums.ActivityType;
+import com.runtimerangers.incident.enums.IncidentStatus;
 import com.runtimerangers.incident.repository.IncidentRepository;
 import com.runtimerangers.incident.security.CurrentUser;
 import org.springframework.data.domain.Page;
@@ -15,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class IncidentService {
+
+    private static final int MAX_ACTIVITY_MESSAGE_LENGTH = 1000;
 
     private final IncidentRepository incidentRepository;
     private final AgentVerificationClient agentVerificationClient;
@@ -111,6 +114,40 @@ public class IncidentService {
         );
 
         incidentRepository.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
+    @Transactional
+    public IncidentResponse addInvestigationNote(Long incidentId, String note) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        if (incident.getStatus() != IncidentStatus.INVESTIGATING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Notes can only be added during investigation"
+            );
+        }
+
+        if (note == null || note.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Note cannot be blank");
+        }
+
+        String trimmedNote = note.trim();
+        if (trimmedNote.length() > MAX_ACTIVITY_MESSAGE_LENGTH) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Note must be at most " + MAX_ACTIVITY_MESSAGE_LENGTH + " characters"
+            );
+        }
+
+        activityRecorder.record(
+                incident,
+                responderId,
+                ActivityType.NOTE_ADDED,
+                trimmedNote
+        );
+
         return IncidentResponse.from(incident);
     }
 

@@ -12,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -208,6 +209,62 @@ class IncidentControllerTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Expected ACKNOWLEDGED but incident is OPEN"));
         mockMvc.perform(post("/api/incidents/11/investigate")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void addInvestigationNote_returnsUpdatedIncidentForValidNote() throws Exception {
+        when(incidentService.addInvestigationNote(10L, "Found root cause"))
+                .thenReturn(sampleResponse(10L, IncidentStatus.INVESTIGATING));
+
+        mockMvc.perform(post("/api/incidents/10/notes")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"Found root cause\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("INVESTIGATING"));
+
+        verify(incidentService).addInvestigationNote(10L, "Found root cause");
+    }
+
+    @Test
+    void addInvestigationNote_validatesBlankAndOversizedNote() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/notes")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        String tooLong = "x".repeat(1001);
+        mockMvc.perform(post("/api/incidents/10/notes")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"" + tooLong + "\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(incidentService);
+    }
+
+    @Test
+    void addInvestigationNote_returns401And403And409() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/notes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"test\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/incidents/10/notes")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"test\"}"))
+                .andExpect(status().isForbidden());
+
+        when(incidentService.addInvestigationNote(11L, "test"))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Notes can only be added during investigation"));
+        mockMvc.perform(post("/api/incidents/11/notes")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"test\"}"))
                 .andExpect(status().isConflict());
     }
 }
