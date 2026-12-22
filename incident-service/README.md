@@ -46,3 +46,5 @@ All paths below start with /api. These endpoints are assigned to their feature o
 Sahil owns 401/403 responses and agent verification. Ankit owns the global handler, validation responses and Swagger. Use status and message in error bodies. Return 400 for bad inputs, 401 for missing/invalid authentication, 403 for role denial, 404 for absent or out-of-scope incidents, 409 for invalid transitions or concurrent writes, and 503 if agent verification is unavailable. Ordinary users continue to access tickets in the existing application.
 
 For integration, demonstrate creation, assignment, acknowledgment, investigation, resolution and closure, then check that each successful action has an activity entry and failed actions have none.
+
+The create, list and detail endpoints use IncidentPrincipal(userId) as Spring Security's authenticated principal. Sahil's integration must supply the verified numeric user ID and ROLE_ADMIN or ROLE_AGENT authorities. The list endpoint returns newest incidents first and applies responder visibility before pagination.
