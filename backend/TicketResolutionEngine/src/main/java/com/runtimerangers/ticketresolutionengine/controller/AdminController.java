@@ -57,4 +57,13 @@ public class AdminController {
 
         return ResponseEntity.ok(response);
     }
+    @GetMapping("/agents/{agentId}/verify")
+    @Operation(summary = "Verify that a user is an enabled agent (ADMIN)")
+    public ResponseEntity<Void> verifyAgent(
+            @PathVariable Long agentId) {
+
+        adminService.verifyAgent(agentId);
+
+        return ResponseEntity.noContent().build();
+    }
 }
