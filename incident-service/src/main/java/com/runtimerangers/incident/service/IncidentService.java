@@ -92,6 +92,28 @@ public class IncidentService {
         return IncidentResponse.from(incident);
     }
 
+    @Transactional
+    public IncidentResponse investigateIncident(Long incidentId) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.investigate();
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        }
+
+        activityRecorder.record(
+                incident,
+                responderId,
+                ActivityType.INVESTIGATION_STARTED,
+                "Investigation started"
+        );
+
+        incidentRepository.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
     private Incident getAssignedIncidentForResponder(Long incidentId, Long responderId) {
         Incident incident = incidentRepository.findById(incidentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found"));

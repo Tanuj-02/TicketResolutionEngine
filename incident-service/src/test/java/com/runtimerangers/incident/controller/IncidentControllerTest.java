@@ -180,4 +180,34 @@ class IncidentControllerTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value("Incident was modified by another request. Refresh and try again."));
     }
+
+    @Test
+    void investigateIncident_returnsUpdatedIncidentForAgent() throws Exception {
+        when(incidentService.investigateIncident(10L))
+                .thenReturn(sampleResponse(10L, IncidentStatus.INVESTIGATING));
+
+        mockMvc.perform(post("/api/incidents/10/investigate")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("INVESTIGATING"));
+
+        verify(incidentService).investigateIncident(10L);
+    }
+
+    @Test
+    void investigateIncident_returns401And403And409() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/investigate"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/incidents/10/investigate")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().isForbidden());
+
+        when(incidentService.investigateIncident(11L))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Expected ACKNOWLEDGED but incident is OPEN"));
+        mockMvc.perform(post("/api/incidents/11/investigate")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT"))))
+                .andExpect(status().isConflict());
+    }
 }

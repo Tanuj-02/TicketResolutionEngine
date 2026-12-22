@@ -177,4 +177,51 @@ class IncidentServiceTest {
         verifyNoInteractions(activityRecorder);
         verifyNoMoreInteractions(incidentRepository);
     }
+
+    @Test
+    void investigateIncident_transitionsAcknowledgedIncidentAndRecordsActivity() throws NoSuchMethodException {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.ACKNOWLEDGED);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        IncidentResponse response = incidentService.investigateIncident(10L);
+
+        assertThat(response.status()).isEqualTo(IncidentStatus.INVESTIGATING);
+        verify(activityRecorder).record(incident, AGENT_ID, ActivityType.INVESTIGATION_STARTED, "Investigation started");
+        verify(incidentRepository).save(incident);
+
+        Method method = IncidentService.class.getMethod("investigateIncident", Long.class);
+        assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
+    void investigateIncident_rejectsOtherResponderWith404() {
+        Incident incident = buildIncident(10L, 999L, IncidentStatus.ACKNOWLEDGED);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.investigateIncident(10L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        assertThat(incident.getStatus()).isEqualTo(IncidentStatus.ACKNOWLEDGED);
+        verifyNoInteractions(activityRecorder);
+        verifyNoMoreInteractions(incidentRepository);
+    }
+
+    @Test
+    void investigateIncident_rejectsInvalidTransitionWith409() {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.OPEN);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        assertThatThrownBy(() -> incidentService.investigateIncident(10L))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        verifyNoInteractions(activityRecorder);
+        verifyNoMoreInteractions(incidentRepository);
+    }
 }

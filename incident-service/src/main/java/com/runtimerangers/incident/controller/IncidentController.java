@@ -69,6 +69,15 @@ public class IncidentController {
                 incidentService.acknowledgeIncident(incidentId));
     }
 
+    @PostMapping("/{incidentId}/investigate")
+    @PreAuthorize("hasRole('AGENT')")
+    public ResponseEntity<IncidentResponse> investigateIncident(
+            @PathVariable Long incidentId) {
+
+        return ResponseEntity.ok(
+                incidentService.investigateIncident(incidentId));
+    }
+
     @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
     public ResponseEntity<Map<String, Object>> handleOptimisticLockConflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
