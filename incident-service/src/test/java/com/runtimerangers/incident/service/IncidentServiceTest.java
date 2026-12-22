@@ -1,0 +1,112 @@
+package com.runtimerangers.incident.service;
+
+import com.runtimerangers.incident.dto.response.IncidentResponse;
+import com.runtimerangers.incident.dto.response.PageResponse;
+import com.runtimerangers.incident.entity.ApplicationService;
+import com.runtimerangers.incident.entity.Incident;
+import com.runtimerangers.incident.enums.IncidentSeverity;
+import com.runtimerangers.incident.enums.IncidentStatus;
+import com.runtimerangers.incident.repository.IncidentRepository;
+import com.runtimerangers.incident.security.CurrentUser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.lang.reflect.Method;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class IncidentServiceTest {
+
+    private static final Long AGENT_ID = 42L;
+
+    @Mock
+    private IncidentRepository incidentRepository;
+
+    @Mock
+    private AgentVerificationClient agentVerificationClient;
+
+    @Mock
+    private ActivityRecorder activityRecorder;
+
+    @Mock
+    private CurrentUser currentUser;
+
+    @InjectMocks
+    private IncidentService incidentService;
+
+    private Incident buildIncident(Long id, Long assignedResponderId, IncidentStatus status) {
+        ApplicationService service = new ApplicationService("payments", "prod", "Payments API");
+        ReflectionTestUtils.setField(service, "id", 7L);
+
+        Incident incident = new Incident("INC-101", "Timeout", "API timeout", service, IncidentSeverity.P1, 1L);
+        ReflectionTestUtils.setField(incident, "id", id);
+        ReflectionTestUtils.setField(incident, "version", 0L);
+
+        if (assignedResponderId != null) {
+            incident.assign(assignedResponderId);
+        }
+        if (status == IncidentStatus.ACKNOWLEDGED
+                || status == IncidentStatus.INVESTIGATING
+                || status == IncidentStatus.RESOLVED
+                || status == IncidentStatus.CLOSED) {
+            incident.acknowledge();
+        }
+        if (status == IncidentStatus.INVESTIGATING
+                || status == IncidentStatus.RESOLVED
+                || status == IncidentStatus.CLOSED) {
+            incident.investigate();
+        }
+        if (status == IncidentStatus.RESOLVED
+                || status == IncidentStatus.CLOSED) {
+            incident.resolve("Initial fix");
+        }
+        if (status == IncidentStatus.CLOSED) {
+            incident.close();
+        }
+        return incident;
+    }
+
+    @Test
+    void getAssignedIncidents_returnsPaginatedIncidentsScopedToAuthenticatedResponder() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.OPEN);
+        Page<Incident> page = new PageImpl<>(List.of(incident), pageable, 1);
+
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findByAssignedResponderId(AGENT_ID, pageable)).thenReturn(page);
+
+        PageResponse<IncidentResponse> result = incidentService.getAssignedIncidents(pageable);
+
+        assertThat(result.page()).isEqualTo(0);
+        assertThat(result.size()).isEqualTo(20);
+        assertThat(result.totalElements()).isEqualTo(1);
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.content().getFirst().id()).isEqualTo(10L);
+        assertThat(result.content().getFirst().applicationServiceId()).isEqualTo(7L);
+        assertThat(result.content().getFirst().assignedResponderId()).isEqualTo(AGENT_ID);
+        assertThat(result.content().getFirst().status()).isEqualTo(IncidentStatus.OPEN);
+        verify(incidentRepository).findByAssignedResponderId(AGENT_ID, pageable);
+    }
+
+    @Test
+    void getAssignedIncidents_isReadOnlyTransactional() throws NoSuchMethodException {
+        Method method = IncidentService.class.getMethod("getAssignedIncidents", Pageable.class);
+        Transactional transactional = method.getAnnotation(Transactional.class);
+
+        assertThat(transactional).isNotNull();
+        assertThat(transactional.readOnly()).isTrue();
+    }
+}
