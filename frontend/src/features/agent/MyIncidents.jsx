@@ -23,6 +23,7 @@ export default function MyIncidents() {
     const [notes, setNotes] = useState({});
     const [resolutions, setResolutions] = useState({});
     const [actionError, setActionError] = useState('');
+    const [activeIncidentId, setActiveIncidentId] = useState(null);
 
     const {
         data,
@@ -46,14 +47,20 @@ export default function MyIncidents() {
     const pageSize = data?.size || 10;
     const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
     const busy = acknowledging || investigating || savingNote || resolving;
+    const isIncidentBusy = (incidentId) =>
+        busy && activeIncidentId === incidentId;
 
-    async function runAction(action) {
+    async function runAction(action, incidentId) {
         setActionError('');
+        setActiveIncidentId(incidentId);
+
         try {
             await action();
             await refetch();
         } catch (err) {
             setActionError(errorMessage(err));
+        } finally {
+            setActiveIncidentId(null);
         }
     }
 
@@ -155,9 +162,10 @@ export default function MyIncidents() {
                                         <button
                                             type="button"
                                             className="button button-primary"
-                                            disabled={busy}
-                                            onClick={() => runAction(() =>
-                                                acknowledge(incident.id).unwrap()
+                                            disabled={isIncidentBusy(incident.id)}
+                                            onClick={() => runAction(
+                                                () => acknowledge(incident.id).unwrap(),
+                                                incident.id
                                             )}
                                         >
                                             Acknowledge
@@ -168,9 +176,10 @@ export default function MyIncidents() {
                                         <button
                                             type="button"
                                             className="button button-primary"
-                                            disabled={busy}
-                                            onClick={() => runAction(() =>
-                                                startInvestigation(incident.id).unwrap()
+                                            disabled={isIncidentBusy(incident.id)}
+                                            onClick={() => runAction(
+                                                () => startInvestigation(incident.id).unwrap(),
+                                                incident.id
                                             )}
                                         >
                                             Start investigation
