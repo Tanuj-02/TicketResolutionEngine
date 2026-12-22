@@ -28,7 +28,7 @@ export const api = createApi({
       };
     }
   },
-  tagTypes: ['Tickets', 'Categories', 'Users'],
+  tagTypes: ['Tickets', 'Categories', 'Users', 'Incidents'],
   endpoints: builder => ({
     users: builder.query({
       query: ({ search = '', role, enabled, page = 0 }) => ({
@@ -176,6 +176,58 @@ export const api = createApi({
         }
       }),
       providesTags: ['Tickets']
+    }),
+    // Responder: get assigned incidents with pagination
+    assignedIncidents: builder.query({
+      query: ({ page = 0, size = 10 } = {}) => ({
+        url: '/api/incidents/assigned-to-me',
+        params: { page, size }
+      }),
+      providesTags: result => [
+        { type: 'Incidents', id: 'LIST' },
+        ...(result?.content || []).map(incident => ({
+          type: 'Incidents',
+          id: incident.id
+        }))
+      ]
+    }),
+
+    // Responder: acknowledge an incident
+    acknowledgeIncident: builder.mutation({
+      query: incidentId => ({
+        url: `/api/incidents/${incidentId}/acknowledge`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['Incidents']
+    }),
+
+    // Responder: start investigation
+    startInvestigation: builder.mutation({
+      query: incidentId => ({
+        url: `/api/incidents/${incidentId}/investigate`,
+        method: 'POST'
+      }),
+      invalidatesTags: ['Incidents']
+    }),
+
+    // Responder: add investigation note
+    addInvestigationNote: builder.mutation({
+      query: ({ incidentId, note }) => ({
+        url: `/api/incidents/${incidentId}/notes`,
+        method: 'POST',
+        data: { note }
+      }),
+      invalidatesTags: ['Incidents']
+    }),
+
+    // Responder: resolve an incident
+    resolveIncident: builder.mutation({
+      query: ({ incidentId, resolution }) => ({
+        url: `/api/incidents/${incidentId}/resolve`,
+        method: 'POST',
+        data: { resolution }
+      }),
+      invalidatesTags: ['Incidents']
     })
   })
 });
@@ -194,7 +246,12 @@ export const {
   useResolveTicketMutation,
   useUpdateRoleMutation,
   useCreateCategoryMutation,
-  useSolvedTicketsQuery
+  useSolvedTicketsQuery,
+  useAssignedIncidentsQuery,
+  useAcknowledgeIncidentMutation,
+  useStartInvestigationMutation,
+  useAddInvestigationNoteMutation,
+  useResolveIncidentMutation
 } = api;
 export function errorMessage(error) {
   return error?.data?.message || error?.message || 'This request could not be completed. Please try again.';
