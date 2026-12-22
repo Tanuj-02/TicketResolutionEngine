@@ -97,7 +97,7 @@ public class IncidentController {
     public ResponseEntity<String> assignIncident(
             @PathVariable Long incidentId,
             @Valid @RequestBody AssignIncidentRequest request) {
-        incidents.assignIncident(incidentId, request.getAgentId());
+        assignmentService.assign(incidentId, request.getAgentId());
         return ResponseEntity.ok("Incident assigned successfully");
     }
 

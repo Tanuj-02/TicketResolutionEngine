@@ -19,6 +19,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
+import com.runtimerangers.incident.service.IncidentAssignmentService;
+import com.runtimerangers.incident.service.IncidentClosureService;
 
 import java.time.Instant;
 import java.util.List;
@@ -41,6 +43,12 @@ class IncidentControllerTest {
 
     @MockitoBean
     private IncidentService incidentService;
+
+    @MockitoBean
+    private IncidentAssignmentService assignmentService;
+
+    @MockitoBean
+    private IncidentClosureService closureService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
