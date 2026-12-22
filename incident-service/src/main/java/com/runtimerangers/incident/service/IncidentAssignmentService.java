@@ -83,7 +83,7 @@ public class IncidentAssignmentService {
 
         activityRecorder.record(
                 incident,
-                null,
+                currentUser.getUserId(),
                 ActivityType.SEVERITY_CHANGED,
                 "Incident severity changed to: " + request.severity()
         );
