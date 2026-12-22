@@ -151,6 +151,35 @@ public class IncidentService {
         return IncidentResponse.from(incident);
     }
 
+    @Transactional
+    public IncidentResponse resolveIncident(Long incidentId, String resolution) {
+        Long responderId = currentUser.getUserId();
+        Incident incident = getAssignedIncidentForResponder(incidentId, responderId);
+
+        try {
+            incident.resolve(resolution);
+        } catch (IllegalStateException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+
+        String activityMessage = "Incident resolved: " + incident.getResolution();
+        if (activityMessage.length() > MAX_ACTIVITY_MESSAGE_LENGTH) {
+            activityMessage = activityMessage.substring(0, MAX_ACTIVITY_MESSAGE_LENGTH - 3) + "...";
+        }
+
+        activityRecorder.record(
+                incident,
+                responderId,
+                ActivityType.RESOLVED,
+                activityMessage
+        );
+
+        incidentRepository.save(incident);
+        return IncidentResponse.from(incident);
+    }
+
     private Incident getAssignedIncidentForResponder(Long incidentId, Long responderId) {
         Incident incident = incidentRepository.findById(incidentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident not found"));

@@ -267,4 +267,63 @@ class IncidentControllerTest {
                         .content("{\"note\":\"test\"}"))
                 .andExpect(status().isConflict());
     }
+
+    @Test
+    void resolveIncident_returnsUpdatedIncidentForValidResolution() throws Exception {
+        when(incidentService.resolveIncident(10L, "Fixed connection pool"))
+                .thenReturn(sampleResponse(10L, IncidentStatus.RESOLVED));
+
+        mockMvc.perform(post("/api/incidents/10/resolve")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"Fixed connection pool\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.resolution").value("Fixed connection pool"));
+
+        verify(incidentService).resolveIncident(10L, "Fixed connection pool");
+    }
+
+    @Test
+    void resolveIncident_validatesBlankResolution() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/resolve")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(incidentService);
+    }
+
+    @Test
+    void resolveIncident_returns401And403And409AndOptimisticLockConflict() throws Exception {
+        mockMvc.perform(post("/api/incidents/10/resolve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"Fixed\"}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/incidents/10/resolve")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"Fixed\"}"))
+                .andExpect(status().isForbidden());
+
+        when(incidentService.resolveIncident(11L, "Fixed"))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Expected INVESTIGATING but incident is OPEN"));
+        mockMvc.perform(post("/api/incidents/11/resolve")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"Fixed\"}"))
+                .andExpect(status().isConflict());
+
+        when(incidentService.resolveIncident(12L, "Fixed"))
+                .thenThrow(new ObjectOptimisticLockingFailureException("Incident", 12L));
+        mockMvc.perform(post("/api/incidents/12/resolve")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_AGENT")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"resolution\":\"Fixed\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
 }

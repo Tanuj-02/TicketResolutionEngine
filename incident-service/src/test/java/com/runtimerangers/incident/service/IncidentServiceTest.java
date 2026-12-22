@@ -287,4 +287,73 @@ class IncidentServiceTest {
 
         verifyNoInteractions(activityRecorder);
     }
+
+    @Test
+    void resolveIncident_transitionsInvestigatingIncidentAndRecordsActivity() throws NoSuchMethodException {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.INVESTIGATING);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        IncidentResponse response = incidentService.resolveIncident(10L, "  Fixed connection pool  ");
+
+        assertThat(response.status()).isEqualTo(IncidentStatus.RESOLVED);
+        assertThat(response.resolution()).isEqualTo("Fixed connection pool");
+        assertThat(response.resolvedAt()).isNotNull();
+        verify(activityRecorder).record(
+                incident,
+                AGENT_ID,
+                ActivityType.RESOLVED,
+                "Incident resolved: Fixed connection pool"
+        );
+        verify(incidentRepository).save(incident);
+
+        Method method = IncidentService.class.getMethod("resolveIncident", Long.class, String.class);
+        assertThat(method.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
+    void resolveIncident_capsActivityMessageWhilePreservingFullResolution() {
+        Incident incident = buildIncident(10L, AGENT_ID, IncidentStatus.INVESTIGATING);
+        String longResolution = "r".repeat(1500);
+        String expectedMessage = ("Incident resolved: " + longResolution).substring(0, 997) + "...";
+
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(incident));
+
+        IncidentResponse response = incidentService.resolveIncident(10L, longResolution);
+
+        assertThat(response.resolution()).isEqualTo(longResolution);
+        verify(activityRecorder).record(incident, AGENT_ID, ActivityType.RESOLVED, expectedMessage);
+        verify(incidentRepository).save(incident);
+    }
+
+    @Test
+    void resolveIncident_rejectsBlankResolutionAndInvalidTransitionAndOtherResponder() {
+        Incident investigating = buildIncident(10L, AGENT_ID, IncidentStatus.INVESTIGATING);
+        when(currentUser.getUserId()).thenReturn(AGENT_ID);
+        when(incidentRepository.findById(10L)).thenReturn(Optional.of(investigating));
+
+        assertThatThrownBy(() -> incidentService.resolveIncident(10L, "   "))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        Incident acknowledged = buildIncident(11L, AGENT_ID, IncidentStatus.ACKNOWLEDGED);
+        when(incidentRepository.findById(11L)).thenReturn(Optional.of(acknowledged));
+
+        assertThatThrownBy(() -> incidentService.resolveIncident(11L, "Done"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+
+        Incident otherAgent = buildIncident(12L, 999L, IncidentStatus.INVESTIGATING);
+        when(incidentRepository.findById(12L)).thenReturn(Optional.of(otherAgent));
+
+        assertThatThrownBy(() -> incidentService.resolveIncident(12L, "Done"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+
+        verifyNoInteractions(activityRecorder);
+    }
 }
