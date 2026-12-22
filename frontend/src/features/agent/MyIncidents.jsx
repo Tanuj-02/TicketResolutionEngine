@@ -66,15 +66,20 @@ export default function MyIncidents() {
 
     async function handleNote(incidentId) {
         const note = (notes[incidentId] || '').trim();
+
         if (!note || note.length > 1000) return;
 
         setActionError('');
+        setActiveIncidentId(incidentId);
+
         try {
             await addNote({ incidentId, note }).unwrap();
             setNotes(current => ({ ...current, [incidentId]: '' }));
             await refetch();
         } catch (err) {
             setActionError(errorMessage(err));
+        } finally {
+            setActiveIncidentId(null);
         }
     }
 
@@ -211,7 +216,7 @@ export default function MyIncidents() {
                                             <button
                                                 type="button"
                                                 className="button button-secondary"
-                                                disabled={busy || !note.trim() || note.trim().length > 1000}
+                                                disabled={isIncidentBusy(incident.id) || !note.trim() || note.trim().length > 1000}
                                                 onClick={() => handleNote(incident.id)}
                                             >
                                                 Save note
