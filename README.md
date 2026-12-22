@@ -385,7 +385,7 @@ Errors use a simple JSON message, with a `fieldErrors` map for validation failur
 
 | Contributor | Responsibilities |
 | --- | --- |
-| Tanuj | AI Suggestion and Deployment |
+| Tanuj | AI Suggestions|
 | Sahil | Security |
 | Vinayak | Ticket-related tasks |
 | Naman | Admin-related tasks |
