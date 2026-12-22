@@ -26,4 +26,22 @@ public class ApplicationService {
         this.description = description;
         this.active = true;
     }
+
+    public void updateDetails(
+            String name,
+            String environment,
+            String description
+    ) {
+        this.name = name;
+        this.environment = environment;
+        this.description = description;
+    }
+
+    public void deactivate() {
+        this.active = false;
+    }
+
+    public void activate() {
+        this.active = true;
+    }
 }
