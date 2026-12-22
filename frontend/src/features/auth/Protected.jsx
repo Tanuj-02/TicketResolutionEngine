@@ -1,6 +1,6 @@
 
 import { useSelector } from "react-redux";
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet } from "react-router-dom";
 
 function ProtectedRoute({ allowedRoles }) {
     const { isAuthenticated, user } = useSelector(

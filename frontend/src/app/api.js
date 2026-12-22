@@ -1,0 +1,201 @@
+import { createApi } from '@reduxjs/toolkit/query/react';
+import axios from './axiosInstance';
+export const api = createApi({
+  reducerPath: 'api',
+  baseQuery: async ({
+    url,
+    method = 'GET',
+    data,
+    params
+  }) => {
+    try {
+      const response = await axios({
+        url,
+        method,
+        data,
+        params
+      });
+      return {
+        data: response.data
+      };
+    } catch (error) {
+      return {
+        error: {
+          status: error.response?.status,
+          data: error.response?.data,
+          message: error.code === 'ECONNABORTED' ? 'The request took too long. Please try again.' : 'Unable to reach the server. Please try again.'
+        }
+      };
+    }
+  },
+  tagTypes: ['Tickets', 'Categories', 'Users'],
+  endpoints: builder => ({
+    users: builder.query({
+      query: ({ search = '', role, enabled, page = 0 }) => ({
+        url: '/api/admin/users', params: { search, role, enabled, page, size: 10 }
+      }),
+      providesTags: ['Users'],
+    }),
+    changeCategory: builder.mutation({
+      query: ({ id, categoryId }) => ({ url: `/api/tickets/${id}/category`, method: 'PATCH', data: { categoryId } }),
+      invalidatesTags: ['Tickets'],
+    }),
+    tickets: builder.query({
+      query: ({
+        role,
+        page = 0
+      }) => ({
+        url: role === 'ADMIN' ? '/api/tickets' : role === 'AGENT' ? '/api/agents/tickets' : '/api/tickets/my',
+        params: role === 'AGENT' ? undefined : {
+          page,
+          size: 10,
+          sort: 'createdAt,desc'
+        }
+      }),
+      providesTags: ['Tickets']
+    }),
+    ticket: builder.query({
+      query: id => ({
+        url: `/api/tickets/${id}`
+      }),
+      providesTags: ['Tickets']
+    }),
+    categories: builder.query({
+      query: () => ({
+        url: '/api/categories'
+      }),
+      providesTags: ['Categories']
+    }),
+    createTicket: builder.mutation({
+      query: data => ({
+        url: '/api/tickets',
+        method: 'POST',
+        data
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    editTicket: builder.mutation({
+      query: ({
+        id,
+        ...data
+      }) => ({
+        url: `/api/tickets/${id}`,
+        method: 'PUT',
+        data
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    deleteTicket: builder.mutation({
+      query: id => ({
+        url: `/api/tickets/${id}`,
+        method: 'DELETE'
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    suggestion: builder.query({
+      query: ({
+        id,
+        categoryId
+      }) => ({
+        url: `/api/tickets/${id}/suggestion`,
+        method: 'QUERY',
+        data: {
+          categoryId
+        }
+      }),
+      providesTags: ['Tickets']
+    }),
+    assignTicket: builder.mutation({
+      query: data => ({
+        url: '/api/admin/tickets/assign',
+        method: 'PUT',
+        data
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    updateStatus: builder.mutation({
+      query: ({
+        id,
+        status
+      }) => ({
+        url: `/api/agents/tickets/${id}/status`,
+        method: 'PATCH',
+        data: {
+          status
+        }
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    resolveTicket: builder.mutation({
+      query: ({
+        id,
+        resolution
+      }) => ({
+        url: `/api/agents/tickets/${id}/resolution`,
+        method: 'PUT',
+        data: {
+          resolution
+        }
+      }),
+      invalidatesTags: ['Tickets']
+    }),
+    updateRole: builder.mutation({
+      query: ({
+        id,
+        role
+      }) => ({
+        url: `/api/admin/users/${id}/role`,
+        method: 'PATCH',
+        data: {
+          role
+        }
+      }),
+      invalidatesTags: ['Users', 'Tickets'],
+    }),
+    createCategory: builder.mutation({
+      query: data => ({
+        url: '/api/categories',
+        method: 'POST',
+        data
+      }),
+      invalidatesTags: ['Categories']
+    }),
+    solvedTickets: builder.query({
+      query: ({
+        categoryId,
+        page = 0
+      }) => ({
+        url: '/api/tickets/solved',
+        method: 'QUERY',
+        data: {
+          categoryId
+        },
+        params: {
+          page,
+          size: 10
+        }
+      }),
+      providesTags: ['Tickets']
+    })
+  })
+});
+export const {
+  useUsersQuery,
+  useChangeCategoryMutation,
+  useTicketsQuery,
+  useTicketQuery,
+  useCategoriesQuery,
+  useCreateTicketMutation,
+  useEditTicketMutation,
+  useDeleteTicketMutation,
+  useSuggestionQuery,
+  useAssignTicketMutation,
+  useUpdateStatusMutation,
+  useResolveTicketMutation,
+  useUpdateRoleMutation,
+  useCreateCategoryMutation,
+  useSolvedTicketsQuery
+} = api;
+export function errorMessage(error) {
+  return error?.data?.message || error?.message || 'This request could not be completed. Please try again.';
+}
