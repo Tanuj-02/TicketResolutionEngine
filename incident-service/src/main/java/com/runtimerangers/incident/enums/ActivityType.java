@@ -1,0 +1,5 @@
+package com.runtimerangers.incident.enums;
+
+public enum ActivityType {
+    CREATED, ASSIGNED, REASSIGNED, SEVERITY_CHANGED, ACKNOWLEDGED, INVESTIGATION_STARTED, NOTE_ADDED, RESOLVED, CLOSED
+}
