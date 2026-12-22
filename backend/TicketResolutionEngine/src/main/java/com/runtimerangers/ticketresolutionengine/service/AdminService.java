@@ -31,6 +31,21 @@ public class AdminService {
     }
 
     @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public void verifyAgent(Long agentId) {
+
+        User agent = userRepository
+                .findByIdAndRole(agentId, Role.AGENT)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Agent not found")
+                );
+
+        if (!agent.isEnabled()) {
+            throw new BadRequestException("Agent is disabled");
+        }
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public UserRoleResponse updateUserRole(
             Long userId, UpdateUserRoleRequest request) {
