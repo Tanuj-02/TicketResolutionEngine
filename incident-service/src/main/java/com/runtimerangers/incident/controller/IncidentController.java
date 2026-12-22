@@ -1,32 +1,95 @@
 package com.runtimerangers.incident.controller;
 
 import com.runtimerangers.incident.dto.request.AddNoteRequest;
-import com.runtimerangers.incident.dto.request.AssignIncidentRequest;
 import com.runtimerangers.incident.dto.request.ResolveIncidentRequest;
 import com.runtimerangers.incident.dto.response.IncidentResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
-import com.runtimerangers.incident.service.IncidentService;
 import jakarta.persistence.OptimisticLockException;
-import jakarta.validation.Valid;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.server.ResponseStatusException;
+import com.runtimerangers.incident.dto.CreateIncidentRequest;
+import com.runtimerangers.incident.dto.IncidentPage;
+import com.runtimerangers.incident.dto.request.AssignIncidentRequest;
+import com.runtimerangers.incident.dto.request.IncidentAssignmentRequest;
+import com.runtimerangers.incident.dto.request.SeverityUpdateRequest;
+import com.runtimerangers.incident.enums.IncidentSeverity;
+import com.runtimerangers.incident.enums.IncidentStatus;
+import com.runtimerangers.incident.service.IncidentAssignmentService;
+import com.runtimerangers.incident.service.IncidentClosureService;
+import com.runtimerangers.incident.service.IncidentService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/incidents")
+@RequiredArgsConstructor
 public class IncidentController {
 
-    private final IncidentService incidentService;
+    private final IncidentService incidents;
+    private final IncidentAssignmentService assignmentService;
+    private final IncidentClosureService closureService;
 
-    public IncidentController(IncidentService incidentService) {
-        this.incidentService = incidentService;
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public com.runtimerangers.incident.dto.IncidentResponse create(
+            @Valid @RequestBody CreateIncidentRequest request,
+            Authentication auth) {
+        return incidents.create(request, auth);
+    }
+
+    @GetMapping
+    public IncidentPage list(
+            Authentication auth,
+            @RequestParam(required = false) IncidentStatus status,
+            @RequestParam(required = false) IncidentSeverity severity,
+            @RequestParam(required = false) @Positive Long applicationServiceId,
+            @RequestParam(required = false) @Positive Long assignedResponderId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return incidents.list(
+                auth, status, severity, applicationServiceId, assignedResponderId, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public com.runtimerangers.incident.dto.IncidentResponse detail(@PathVariable @Positive long id, Authentication auth) {
+        return incidents.detail(auth, id);
+    }
+
+    @PatchMapping("/{id}/assignment")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> updateAssignment(
+            @PathVariable Long id,
+            @Valid @RequestBody IncidentAssignmentRequest request) {
+        assignmentService.assign(id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}/severity")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> updateSeverity(
+            @PathVariable Long id,
+            @Valid @RequestBody SeverityUpdateRequest request) {
+        assignmentService.updateSeverity(id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}/close")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> closeIncident(@PathVariable Long id) {
+        closureService.closeIncident(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/{incidentId}/assign")
@@ -34,12 +97,7 @@ public class IncidentController {
     public ResponseEntity<String> assignIncident(
             @PathVariable Long incidentId,
             @Valid @RequestBody AssignIncidentRequest request) {
-
-        incidentService.assignIncident(
-                incidentId,
-                request.getAgentId()
-        );
-
+        incidents.assignIncident(incidentId, request.getAgentId());
         return ResponseEntity.ok("Incident assigned successfully");
     }
 
@@ -59,7 +117,7 @@ public class IncidentController {
         Pageable pageable = PageRequest.of(page, size);
 
         return ResponseEntity.ok(
-                incidentService.getAssignedIncidents(pageable));
+                incidents.getAssignedIncidents(pageable));
     }
 
     @PostMapping("/{incidentId}/acknowledge")
@@ -68,7 +126,7 @@ public class IncidentController {
             @PathVariable Long incidentId) {
 
         return ResponseEntity.ok(
-                incidentService.acknowledgeIncident(incidentId));
+                incidents.acknowledgeIncident(incidentId));
     }
 
     @PostMapping("/{incidentId}/investigate")
@@ -77,7 +135,7 @@ public class IncidentController {
             @PathVariable Long incidentId) {
 
         return ResponseEntity.ok(
-                incidentService.investigateIncident(incidentId));
+                incidents.investigateIncident(incidentId));
     }
 
     @PostMapping("/{incidentId}/notes")
@@ -87,7 +145,7 @@ public class IncidentController {
             @Valid @RequestBody AddNoteRequest request) {
 
         return ResponseEntity.ok(
-                incidentService.addInvestigationNote(incidentId, request.note()));
+                incidents.addInvestigationNote(incidentId, request.note()));
     }
 
     @PostMapping("/{incidentId}/resolve")
@@ -97,7 +155,7 @@ public class IncidentController {
             @Valid @RequestBody ResolveIncidentRequest request) {
 
         return ResponseEntity.ok(
-                incidentService.resolveIncident(incidentId, request.resolution()));
+                incidents.resolveIncident(incidentId, request.resolution()));
     }
 
     @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
@@ -108,5 +166,4 @@ public class IncidentController {
                 "message", "Incident was modified by another request. Refresh and try again."
         ));
     }
-
 }
