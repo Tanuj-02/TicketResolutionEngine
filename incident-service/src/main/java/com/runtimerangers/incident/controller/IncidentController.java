@@ -3,9 +3,11 @@ package com.runtimerangers.incident.controller;
 import com.runtimerangers.incident.dto.request.AddNoteRequest;
 import com.runtimerangers.incident.dto.request.ResolveIncidentRequest;
 import com.runtimerangers.incident.dto.response.IncidentResponse;
+import com.runtimerangers.incident.dto.response.IncidentSummaryResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
 import jakarta.persistence.OptimisticLockException;
 import java.util.Map;
+
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -30,6 +32,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.constraints.Positive;
 
 @RestController
 @RequestMapping("/api/incidents")
@@ -60,6 +63,43 @@ public class IncidentController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return incidents.list(
                 auth, status, severity, applicationServiceId, assignedResponderId, page, size);
+    }
+    @GetMapping("/summary")
+    public ResponseEntity<PageResponse<IncidentSummaryResponse>> summary(
+
+            Authentication auth,
+
+            @RequestParam(required = false)
+            IncidentStatus status,
+
+            @RequestParam(required = false)
+            IncidentSeverity severity,
+
+            @RequestParam(required = false)
+            @Positive Long applicationServiceId,
+
+            @RequestParam(required = false)
+            @Positive Long assignedResponderId,
+
+            @RequestParam(defaultValue = "0")
+            @Min(0) int page,
+
+            @RequestParam(defaultValue = "20")
+            @Min(1) @Max(100) int size
+
+    ) {
+
+        return ResponseEntity.ok(
+                incidents.summary(
+                        auth,
+                        status,
+                        severity,
+                        applicationServiceId,
+                        assignedResponderId,
+                        page,
+                        size
+                )
+        );
     }
 
     @GetMapping("/{id}")
@@ -166,4 +206,5 @@ public class IncidentController {
                 "message", "Incident was modified by another request. Refresh and try again."
         ));
     }
+
 }
