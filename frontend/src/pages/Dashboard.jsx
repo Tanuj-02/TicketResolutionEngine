@@ -27,7 +27,8 @@ export default function Dashboard() {
         <p>
           {user.role === 'AGENT' ? 'Your next resolution starts with a closer look.' : user.role === 'ADMIN' ? 'Give every ticket the attention and ownership it needs.' : 'Something in the way? Your support team is here to help.'}
         </p>
-        <Link to="/tickets" className="banner-link">Explore your tickets <Icon name="arrow" size={18} /></Link>
+        <Link to={user.role === 'AGENT' ? '/incidents' : '/tickets'} className="banner-link">
+          {user.role === 'AGENT' ? 'Open my incidents' : 'Explore your tickets'} <Icon name="arrow" size={18} /></Link>
       </div>
       <div className="banner-graphic" aria-hidden="true">
         <div className="orbit orbit-one" />
