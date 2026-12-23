@@ -1,6 +1,7 @@
 package com.runtimerangers.incident.service;
 
 import com.runtimerangers.incident.dto.response.IncidentResponse;
+import com.runtimerangers.incident.dto.response.IncidentSummaryResponse;
 import com.runtimerangers.incident.dto.response.PageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -275,5 +276,29 @@ public class IncidentService {
         }
 
         return incident;
+    }
+    public PageResponse<IncidentSummaryResponse> summary(
+            Authentication auth,
+            IncidentStatus status,
+            IncidentSeverity severity,
+            Long applicationServiceId,
+            Long assignedResponderId,
+            int page,
+            int size
+    ) {
+
+        Long viewerId = responderScope(auth);
+
+        Page<IncidentSummaryResponse> result =
+                incidents.searchSummary(
+                        status,
+                        severity,
+                        applicationServiceId,
+                        assignedResponderId,
+                        viewerId,
+                        PageRequest.of(page, size)
+                );
+
+        return PageResponse.from(result);
     }
 }
