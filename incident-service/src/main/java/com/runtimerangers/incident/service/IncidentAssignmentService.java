@@ -6,36 +6,42 @@ import com.runtimerangers.incident.dto.request.SeverityUpdateRequest;
 import com.runtimerangers.incident.entity.Incident;
 import com.runtimerangers.incident.enums.ActivityType;
 import com.runtimerangers.incident.repository.IncidentRepository;
+import com.runtimerangers.incident.security.CurrentUser;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@RequiredArgsConstructor
 public class IncidentAssignmentService {
 
     private final IncidentRepository incidentRepository;
     private final ActivityRecorder activityRecorder;
+    private final CurrentUser currentUser;
+    private final AgentVerificationClient agentVerificationClient;
 
-    public IncidentAssignmentService(
-            IncidentRepository incidentRepository,
-            ActivityRecorder activityRecorder) {
-        this.incidentRepository = incidentRepository;
-        this.activityRecorder = activityRecorder;
-    }
-
-    // Assign or reassign an incident
+    // PATCH endpoint delegates to the common assignment operation
     @Transactional
     public void assign(Long incidentId, IncidentAssignmentRequest request) {
+        assign(incidentId, request.assignedResponderId());
+    }
+
+    // Common operation used by both PATCH and PUT
+    @Transactional
+    public void assign(Long incidentId, Long agentId) {
+
+        // Verify that the agent exists and is enabled
+        agentVerificationClient.verifyAgent(agentId);
 
         Incident incident = getIncident(incidentId);
 
         Long previousResponderId = incident.getAssignedResponderId();
-        Long newResponderId = request.assignedResponderId();
 
         try {
-            incident.assign(newResponderId);
+            incident.assign(agentId);
         } catch (IllegalStateException ex) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, ex.getMessage());
@@ -48,16 +54,19 @@ public class IncidentAssignmentService {
 
         String message =
                 previousResponderId == null
-                        ? "Incident assigned to responder ID: " + newResponderId
+                        ? "Incident assigned to responder ID: " + agentId
                         : "Incident reassigned from responder ID: "
                         + previousResponderId + " to responder ID: "
-                        + newResponderId;
+                        + agentId;
 
         activityRecorder.record(
-                incident, null, activityType, message);
+                incident,
+                currentUser.getUserId(),
+                activityType,
+                message
+        );
     }
 
-    // Update incident severity
     @Transactional
     public void updateSeverity(
             Long incidentId,
@@ -74,7 +83,7 @@ public class IncidentAssignmentService {
 
         activityRecorder.record(
                 incident,
-                null,
+                currentUser.getUserId(),
                 ActivityType.SEVERITY_CHANGED,
                 "Incident severity changed to: " + request.severity()
         );
