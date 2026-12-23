@@ -23,7 +23,7 @@ Run from the repository root in PowerShell. Install JDK 25, Maven and local MySQ
 
 ## Foundation handoff
 
-IncidentApplication starts the service. The entity package owns Incident, ApplicationService, IncidentActivity and their enums. The repository package contains their JPA repositories. Feature owners add controllers, request/response DTOs, mapper, security and exception classes under com.runtimerangers.incident. Users live in the original application. Store only their numeric IDs here. The existing login issues the token. Sahil owns token validation and supplies authenticated user ID and role to the feature services. Until that integration lands, Spring Security protects the application by default.
+IncidentApplication starts the service. The entity package owns Incident, ApplicationService, IncidentActivity and their enums. The repository package contains their JPA repositories. Feature owners add controllers, request/response DTOs, mapper, security and exception classes under com.runtimerangers.incident. Users live in the original application. Store only their numeric IDs here. Sign in through the ticket backend. Send its access token as a Bearer token to Incident Service. Spring Security validates the token, maps the role claim to a ROLE_ authority, and CurrentUser reads the numeric userId claim for ownership and activity records.
 
 Feature services load the incident and perform the permission check, change, and ActivityRecorder.record call inside one @Transactional method. Pass the trusted actor ID and a short activity message (maximum 1000 characters). The recorder requires an existing transaction. Incident.version uses optimistic locking. A concurrent edit rolls back the change and its activity. Return 409 and refresh the incident before retrying. Assignment leaves status unchanged. Responder actions require the currently assigned agent. OPEN -> ACKNOWLEDGED -> INVESTIGATING -> RESOLVED -> CLOSED. Resolution requires text. Only an admin closes a resolved incident.
 
@@ -48,4 +48,4 @@ Sahil owns 401/403 responses and agent verification. Ankit owns the global handl
 
 For integration, demonstrate creation, assignment, acknowledgment, investigation, resolution and closure, then check that each successful action has an activity entry and failed actions have none.
 
-The create, list and detail endpoints use IncidentPrincipal(userId) as Spring Security's authenticated principal. Sahil's integration must supply the verified numeric user ID and ROLE_ADMIN or ROLE_AGENT authorities. The list endpoint returns newest incidents first and applies responder visibility before pagination.
+The list endpoint returns newest incidents first and applies responder visibility before pagination.
