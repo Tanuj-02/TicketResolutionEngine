@@ -51,6 +51,20 @@ public class AgentVerificationClient {
 
         } catch (RestClientResponseException ex) {
 
+            if (ex.getStatusCode().value() == 401) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Authentication failed in ticket backend"
+                );
+            }
+
+            if (ex.getStatusCode().value() == 403) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Access denied by ticket backend"
+                );
+            }
+
             if (ex.getStatusCode().value() == 404) {
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -69,13 +83,5 @@ public class AgentVerificationClient {
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Agent verification backend is unavailable"
             );
-
-        } catch (ResourceAccessException ex) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Cannot connect to agent verification backend"
-            );
-        }
-    }
+        }}
 }
