@@ -49,3 +49,18 @@ Sahil owns 401/403 responses and agent verification. Ankit owns the global handl
 For integration, demonstrate creation, assignment, acknowledgment, investigation, resolution and closure, then check that each successful action has an activity entry and failed actions have none.
 
 The list endpoint returns newest incidents first and applies responder visibility before pagination.
+
+## Local integration walkthrough (23 December)
+
+Start both backends with their local environments and the same JWT secret. From the frontend directory run npm run dev. The Vite proxy sends login and ticket requests to port 8080 and incident and catalog requests to port 8081. For parallel local instances set TICKET_PROXY_TARGET and INCIDENT_PROXY_TARGET before starting Vite, and point TICKET_BACKEND_BASE_URL at the ticket backend when starting Incident Service.
+
+Using local demo accounts through that proxy, the admin created a catalog entry and a P2 incident, then assigned it to an enabled agent. The agent loaded the assigned queue, acknowledged, investigated and submitted a resolution. The admin closed the incident. Reading the detail returned CLOSED. The incident list and summary both returned HTTP 200.
+
+For the verified local incident (ID 1), MySQL showed CREATED and ASSIGNED by admin 1, ACKNOWLEDGED, INVESTIGATION_STARTED and RESOLVED by agent 7, then CLOSED by admin 1. IDs are specific to this demo database. To inspect another run, substitute its ID:
+
+```sql
+SELECT type, actor_user_id FROM incident_activities
+WHERE incident_id = 1 ORDER BY id;
+```
+
+A normal user's catalog creation request returned 403. A different agent's detail request returned 404.

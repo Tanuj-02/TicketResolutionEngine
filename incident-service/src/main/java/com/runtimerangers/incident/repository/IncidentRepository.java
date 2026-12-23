@@ -14,6 +14,20 @@ import org.springframework.data.repository.query.Param;
 public interface IncidentRepository extends JpaRepository<Incident, Long> {
     Optional<Incident> findByIdAndAssignedResponderId(Long id, Long responderId);
 
+    @Query("""
+            select i from Incident i
+            where (:status is null or i.status = :status)
+              and (:severity is null or i.severity = :severity)
+              and (:serviceId is null or i.applicationService.id = :serviceId)
+              and (:assignee is null or i.assignedResponderId = :assignee)
+              and (:viewer is null or i.assignedResponderId = :viewer)
+            order by i.createdAt desc, i.id desc
+            """)
+    Page<Incident> search(IncidentStatus status, IncidentSeverity severity, Long serviceId,
+                          Long assignee, Long viewer, Pageable pageable);
+
+    Page<Incident> findByAssignedResponderId(Long assignedResponderId, Pageable pageable);
+
     @Query(
             value = """
         select new com.runtimerangers.incident.dto.response.IncidentSummaryResponse(
@@ -62,10 +76,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Long> {
                or i.assignedResponderId = :viewerId)
         """
     )
-    Page<Incident> search(IncidentStatus status, IncidentSeverity severity, Long serviceId,
-                          Long assignee, Long viewer, Pageable pageable);
-
-    Page<Incident> findByAssignedResponderId(Long assignedResponderId, Pageable pageable);
     Page<IncidentSummaryResponse> searchSummary(
             @Param("status") IncidentStatus status,
             @Param("severity") IncidentSeverity severity,
