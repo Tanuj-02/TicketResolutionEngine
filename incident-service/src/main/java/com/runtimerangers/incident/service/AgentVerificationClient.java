@@ -95,5 +95,10 @@ public class AgentVerificationClient {
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Agent verification backend is unavailable"
             );
+        }catch (ResourceAccessException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Cannot connect to agent verification backend"
+            );
         }}
 }
