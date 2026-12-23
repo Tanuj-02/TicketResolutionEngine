@@ -13,6 +13,7 @@ import NotFound from './pages/NotFound';
 import TicketList from './features/ticket/TicketList';
 import TicketDetail from './features/ticket/TicketDetail';
 import TicketForm from './features/ticket/TicketForm';
+import MyIncidents from './features/agent/MyIncidents';
 export default function App() {
   return <BrowserRouter>
     <Routes>
@@ -22,6 +23,9 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route element={<ProtectedRoute allowedRoles={['AGENT']} />}>
+            <Route path="/incidents" element={<MyIncidents />} />
+          </Route>
           <Route path="/tickets" element={<TicketList />} />
           <Route path="/tickets/:ticketId" element={<TicketDetail />} />
           <Route path="/profile" element={<Profile />} />
