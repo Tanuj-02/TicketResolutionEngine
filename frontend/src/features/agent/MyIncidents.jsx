@@ -7,6 +7,7 @@ import {
     useResolveIncidentMutation
 } from '../../app/api';
 import { getApiErrorMessage } from '../../utils/getApiErrorMessage';
+import LoadingState from '../../components/common/LoadingState';
 
 function statusLabel(status) {
     return status?.replaceAll('_', ' ') || 'UNKNOWN';
@@ -98,10 +99,18 @@ export default function MyIncidents() {
         }
     }
 
-    if (isLoading) {
+    const showInitialLoading = isLoading || (isFetching && !data);
+
+    if (showInitialLoading) {
         return <section className="page">
-            <h1>My Incidents</h1>
-            <p>Loading your assigned incidents...</p>
+            <div className="mb-4">
+                <h1>My Incidents</h1>
+                <p>Review, investigate, and resolve incidents assigned to you.</p>
+            </div>
+            <LoadingState
+                message="Loading assigned incidents..."
+                subtext="Fetching your responder queue."
+            />
         </section>;
     }
 
