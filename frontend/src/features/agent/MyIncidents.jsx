@@ -10,6 +10,10 @@ import { getApiErrorMessage } from '../../utils/getApiErrorMessage';
 import LoadingState from '../../components/common/LoadingState';
 import EmptyState from '../../components/common/EmptyState';
 import RetryState from '../../components/common/RetryState';
+import {
+    MAX_NOTE_LENGTH,
+    validateInvestigationNote
+} from './responderValidation';
 
 function statusLabel(status) {
     return status?.replaceAll('_', ' ') || 'UNKNOWN';
@@ -18,6 +22,7 @@ function statusLabel(status) {
 export default function MyIncidents() {
     const [page, setPage] = useState(0);
     const [notes, setNotes] = useState({});
+    const [noteErrors, setNoteErrors] = useState({});
     const [resolutions, setResolutions] = useState({});
     const [actionError, setActionError] = useState('');
     const [activeIncidentId, setActiveIncidentId] = useState(null);
@@ -61,17 +66,48 @@ export default function MyIncidents() {
         }
     }
 
+    function handleNoteChange(incidentId, value) {
+        setNotes(current => ({ ...current, [incidentId]: value }));
+
+        const validationError = validateInvestigationNote(value);
+        setNoteErrors(current => {
+            const hadError = Boolean(current[incidentId]);
+            if (value.length > MAX_NOTE_LENGTH) {
+                return { ...current, [incidentId]: validationError };
+            }
+            if (hadError && !validationError) {
+                const next = { ...current };
+                delete next[incidentId];
+                return next;
+            }
+            if (hadError) {
+                return { ...current, [incidentId]: validationError };
+            }
+            return current;
+        });
+    }
+
     async function handleNote(incidentId) {
-        const note = (notes[incidentId] || '').trim();
+        const rawNote = notes[incidentId] || '';
+        const validationError = validateInvestigationNote(rawNote);
 
-        if (!note || note.length > 1000) return;
+        if (validationError) {
+            setNoteErrors(current => ({ ...current, [incidentId]: validationError }));
+            return;
+        }
 
+        const note = rawNote.trim();
         setActionError('');
         setActiveIncidentId(incidentId);
 
         try {
             await addNote({ incidentId, note }).unwrap();
             setNotes(current => ({ ...current, [incidentId]: '' }));
+            setNoteErrors(current => {
+                const next = { ...current };
+                delete next[incidentId];
+                return next;
+            });
             await refetch();
         } catch (err) {
             setActionError(getApiErrorMessage(err));
@@ -167,6 +203,7 @@ export default function MyIncidents() {
                             {incidents.map(incident => {
                                 const status = incident.status;
                                 const note = notes[incident.id] || '';
+                                const noteError = noteErrors[incident.id] || '';
                                 const resolution = resolutions[incident.id] || '';
 
                                 return (
@@ -229,22 +266,34 @@ export default function MyIncidents() {
                                                     <textarea
                                                         id={`note-${incident.id}`}
                                                         value={note}
-                                                        maxLength={1000}
                                                         rows={3}
                                                         className="input w-full"
+                                                        aria-invalid={Boolean(noteError)}
+                                                        aria-describedby={noteError ? `note-error-${incident.id}` : `note-count-${incident.id}`}
                                                         placeholder="Record your investigation findings..."
-                                                        onChange={event => setNotes(current => ({
-                                                            ...current,
-                                                            [incident.id]: event.target.value
-                                                        }))}
+                                                        onChange={event => handleNoteChange(incident.id, event.target.value)}
                                                     />
-                                                    <p className="text-sm">
-                                                        {note.length}/1000 characters
-                                                    </p>
+                                                    <div className="flex items-center justify-between gap-2 mt-1">
+                                                        <p
+                                                            id={`note-count-${incident.id}`}
+                                                            className={`text-sm ${note.length > MAX_NOTE_LENGTH ? 'font-semibold text-red-600' : 'muted'}`}
+                                                        >
+                                                            {note.length} / {MAX_NOTE_LENGTH} characters
+                                                        </p>
+                                                    </div>
+                                                    {noteError && (
+                                                        <p
+                                                            id={`note-error-${incident.id}`}
+                                                            role="alert"
+                                                            className="alert mt-2 mb-2"
+                                                        >
+                                                            {noteError}
+                                                        </p>
+                                                    )}
                                                     <button
                                                         type="button"
-                                                        className="button button-secondary"
-                                                        disabled={isIncidentBusy(incident.id) || !note.trim() || note.trim().length > 1000}
+                                                        className="button button-secondary mt-2"
+                                                        disabled={isIncidentBusy(incident.id)}
                                                         onClick={() => handleNote(incident.id)}
                                                     >
                                                         Save note
