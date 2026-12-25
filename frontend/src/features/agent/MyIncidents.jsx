@@ -12,7 +12,9 @@ import EmptyState from '../../components/common/EmptyState';
 import RetryState from '../../components/common/RetryState';
 import {
     MAX_NOTE_LENGTH,
-    validateInvestigationNote
+    MAX_RESOLUTION_LENGTH,
+    validateInvestigationNote,
+    validateResolutionText
 } from './responderValidation';
 
 function statusLabel(status) {
@@ -24,6 +26,7 @@ export default function MyIncidents() {
     const [notes, setNotes] = useState({});
     const [noteErrors, setNoteErrors] = useState({});
     const [resolutions, setResolutions] = useState({});
+    const [resolutionErrors, setResolutionErrors] = useState({});
     const [actionError, setActionError] = useState('');
     const [activeIncidentId, setActiveIncidentId] = useState(null);
 
@@ -116,19 +119,48 @@ export default function MyIncidents() {
         }
     }
 
-    async function handleResolve(incidentId) {
-        const resolution = (resolutions[incidentId] || '').trim();
+    function handleResolutionChange(incidentId, value) {
+        setResolutions(current => ({ ...current, [incidentId]: value }));
 
-        if (!resolution) {
-            setActionError('Enter a resolution before resolving an incident.');
+        const validationError = validateResolutionText(value);
+        setResolutionErrors(current => {
+            const hadError = Boolean(current[incidentId]);
+            if (value.length > MAX_RESOLUTION_LENGTH) {
+                return { ...current, [incidentId]: validationError };
+            }
+            if (hadError && !validationError) {
+                const next = { ...current };
+                delete next[incidentId];
+                return next;
+            }
+            if (hadError) {
+                return { ...current, [incidentId]: validationError };
+            }
+            return current;
+        });
+    }
+
+    async function handleResolve(incidentId) {
+        const rawResolution = resolutions[incidentId] || '';
+        const validationError = validateResolutionText(rawResolution);
+
+        if (validationError) {
+            setResolutionErrors(current => ({ ...current, [incidentId]: validationError }));
             return;
         }
 
+        const resolution = rawResolution.trim();
         setActionError('');
         setActiveIncidentId(incidentId);
 
         try {
             await resolveIncident({ incidentId, resolution }).unwrap();
+            setResolutions(current => ({ ...current, [incidentId]: '' }));
+            setResolutionErrors(current => {
+                const next = { ...current };
+                delete next[incidentId];
+                return next;
+            });
             await refetch();
         } catch (err) {
             setActionError(getApiErrorMessage(err));
@@ -205,6 +237,7 @@ export default function MyIncidents() {
                                 const note = notes[incident.id] || '';
                                 const noteError = noteErrors[incident.id] || '';
                                 const resolution = resolutions[incident.id] || '';
+                                const resolutionError = resolutionErrors[incident.id] || '';
 
                                 return (
                                     <article className="panel" key={incident.id}>
@@ -307,22 +340,34 @@ export default function MyIncidents() {
                                                     <textarea
                                                         id={`resolution-${incident.id}`}
                                                         value={resolution}
-                                                        maxLength={5000}
                                                         rows={3}
                                                         className="input w-full"
+                                                        aria-invalid={Boolean(resolutionError)}
+                                                        aria-describedby={resolutionError ? `resolution-error-${incident.id}` : `resolution-count-${incident.id}`}
                                                         placeholder="Explain how the incident was resolved..."
-                                                        onChange={event => setResolutions(current => ({
-                                                            ...current,
-                                                            [incident.id]: event.target.value
-                                                        }))}
+                                                        onChange={event => handleResolutionChange(incident.id, event.target.value)}
                                                     />
-                                                    <p className="text-sm">
-                                                        {resolution.length}/5000 characters
-                                                    </p>
+                                                    <div className="flex items-center justify-between gap-2 mt-1">
+                                                        <p
+                                                            id={`resolution-count-${incident.id}`}
+                                                            className={`text-sm ${resolution.length > MAX_RESOLUTION_LENGTH ? 'font-semibold text-red-600' : 'muted'}`}
+                                                        >
+                                                            {resolution.length} / {MAX_RESOLUTION_LENGTH} characters
+                                                        </p>
+                                                    </div>
+                                                    {resolutionError && (
+                                                        <p
+                                                            id={`resolution-error-${incident.id}`}
+                                                            role="alert"
+                                                            className="alert mt-2 mb-2"
+                                                        >
+                                                            {resolutionError}
+                                                        </p>
+                                                    )}
                                                     <button
                                                         type="button"
-                                                        className="button button-primary"
-                                                        disabled={isIncidentBusy(incident.id) || !resolution.trim()}
+                                                        className="button button-primary mt-2"
+                                                        disabled={isIncidentBusy(incident.id)}
                                                         onClick={() => handleResolve(incident.id)}
                                                     >
                                                         Resolve incident
