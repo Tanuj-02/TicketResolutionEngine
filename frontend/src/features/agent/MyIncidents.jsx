@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
     useAssignedIncidentsQuery,
     useAcknowledgeIncidentMutation,
@@ -7,6 +7,7 @@ import {
     useResolveIncidentMutation
 } from '../../app/api';
 import { getApiErrorMessage } from '../../utils/getApiErrorMessage';
+import { Alert } from '../../components/UI';
 import LoadingState from '../../components/common/LoadingState';
 import EmptyState from '../../components/common/EmptyState';
 import RetryState from '../../components/common/RetryState';
@@ -21,6 +22,19 @@ function statusLabel(status) {
     return status?.replaceAll('_', ' ') || 'UNKNOWN';
 }
 
+function ActionButtonLabel({ pending, pendingText, idleText }) {
+    if (!pending) {
+        return idleText;
+    }
+
+    return (
+        <>
+            <span className="spinner" aria-hidden="true" />
+            <span>{pendingText}</span>
+        </>
+    );
+}
+
 export default function MyIncidents() {
     const [page, setPage] = useState(0);
     const [notes, setNotes] = useState({});
@@ -28,7 +42,9 @@ export default function MyIncidents() {
     const [resolutions, setResolutions] = useState({});
     const [resolutionErrors, setResolutionErrors] = useState({});
     const [actionError, setActionError] = useState('');
-    const [activeIncidentId, setActiveIncidentId] = useState(null);
+    const [successMessage, setSuccessMessage] = useState('');
+    const [pendingActions, setPendingActions] = useState({});
+    const inFlightRef = useRef(new Set());
 
     const {
         data,
@@ -38,22 +54,23 @@ export default function MyIncidents() {
         refetch
     } = useAssignedIncidentsQuery({ page, size: 10 });
 
-    const [acknowledge, { isLoading: acknowledging }] =
-        useAcknowledgeIncidentMutation();
-    const [startInvestigation, { isLoading: investigating }] =
-        useStartInvestigationMutation();
-    const [addNote, { isLoading: savingNote }] =
-        useAddInvestigationNoteMutation();
-    const [resolveIncident, { isLoading: resolving }] =
-        useResolveIncidentMutation();
+    const [acknowledge] = useAcknowledgeIncidentMutation();
+    const [startInvestigation] = useStartInvestigationMutation();
+    const [addNote] = useAddInvestigationNoteMutation();
+    const [resolveIncident] = useResolveIncidentMutation();
 
     const incidents = data?.content || [];
     const totalElements = data?.totalElements || 0;
     const pageSize = data?.size || 10;
     const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
-    const busy = acknowledging || investigating || savingNote || resolving;
-    const isIncidentBusy = (incidentId) =>
-        busy && activeIncidentId === incidentId;
+
+    function actionKey(incidentId, actionName) {
+        return `${incidentId}:${actionName}`;
+    }
+
+    function isActionPending(incidentId, actionName) {
+        return Boolean(pendingActions[actionKey(incidentId, actionName)]);
+    }
 
     async function handleMutationError(err) {
         const status = err?.status ?? err?.response?.status;
@@ -74,17 +91,33 @@ export default function MyIncidents() {
         setActionError(getApiErrorMessage(err));
     }
 
-    async function runAction(action, incidentId) {
+    async function executeResponderAction({ incidentId, actionName, mutationFn, successText, onSuccess }) {
+        const key = actionKey(incidentId, actionName);
+        if (inFlightRef.current.has(key)) {
+            return;
+        }
+
+        inFlightRef.current.add(key);
         setActionError('');
-        setActiveIncidentId(incidentId);
+        setSuccessMessage('');
+        setPendingActions(current => ({ ...current, [key]: true }));
 
         try {
-            await action();
+            await mutationFn();
+            if (typeof onSuccess === 'function') {
+                onSuccess();
+            }
             await refetch();
+            setSuccessMessage(successText);
         } catch (err) {
             await handleMutationError(err);
         } finally {
-            setActiveIncidentId(null);
+            inFlightRef.current.delete(key);
+            setPendingActions(current => {
+                const next = { ...current };
+                delete next[key];
+                return next;
+            });
         }
     }
 
@@ -123,23 +156,20 @@ export default function MyIncidents() {
         }
 
         const note = rawNote.trim();
-        setActionError('');
-        setActiveIncidentId(incidentId);
-
-        try {
-            await addNote({ incidentId, note }).unwrap();
-            setNotes(current => ({ ...current, [incidentId]: '' }));
-            setNoteErrors(current => {
-                const next = { ...current };
-                delete next[incidentId];
-                return next;
-            });
-            await refetch();
-        } catch (err) {
-            await handleMutationError(err);
-        } finally {
-            setActiveIncidentId(null);
-        }
+        await executeResponderAction({
+            incidentId,
+            actionName: 'note',
+            mutationFn: () => addNote({ incidentId, note }).unwrap(),
+            successText: 'Investigation note added successfully.',
+            onSuccess: () => {
+                setNotes(current => ({ ...current, [incidentId]: '' }));
+                setNoteErrors(current => {
+                    const next = { ...current };
+                    delete next[incidentId];
+                    return next;
+                });
+            },
+        });
     }
 
     function handleResolutionChange(incidentId, value) {
@@ -156,23 +186,20 @@ export default function MyIncidents() {
         }
 
         const resolution = rawResolution.trim();
-        setActionError('');
-        setActiveIncidentId(incidentId);
-
-        try {
-            await resolveIncident({ incidentId, resolution }).unwrap();
-            setResolutions(current => ({ ...current, [incidentId]: '' }));
-            setResolutionErrors(current => {
-                const next = { ...current };
-                delete next[incidentId];
-                return next;
-            });
-            await refetch();
-        } catch (err) {
-            await handleMutationError(err);
-        } finally {
-            setActiveIncidentId(null);
-        }
+        await executeResponderAction({
+            incidentId,
+            actionName: 'resolve',
+            mutationFn: () => resolveIncident({ incidentId, resolution }).unwrap(),
+            successText: 'Incident resolved successfully.',
+            onSuccess: () => {
+                setResolutions(current => ({ ...current, [incidentId]: '' }));
+                setResolutionErrors(current => {
+                    const next = { ...current };
+                    delete next[incidentId];
+                    return next;
+                });
+            },
+        });
     }
 
     const showInitialLoading = isLoading || (isFetching && !data);
@@ -231,6 +258,8 @@ export default function MyIncidents() {
                         </div>
                     )}
 
+                    <Alert success>{successMessage}</Alert>
+
                     {!error && incidents.length === 0 ? (
                         <EmptyState
                             title="No incidents assigned to you."
@@ -244,6 +273,11 @@ export default function MyIncidents() {
                                 const noteError = noteErrors[incident.id] || '';
                                 const resolution = resolutions[incident.id] || '';
                                 const resolutionError = resolutionErrors[incident.id] || '';
+
+                                const acknowledging = isActionPending(incident.id, 'acknowledge');
+                                const starting = isActionPending(incident.id, 'investigate');
+                                const savingNote = isActionPending(incident.id, 'note');
+                                const resolving = isActionPending(incident.id, 'resolve');
 
                                 return (
                                     <article className="panel" key={incident.id}>
@@ -271,13 +305,19 @@ export default function MyIncidents() {
                                                 <button
                                                     type="button"
                                                     className="button button-primary"
-                                                    disabled={isIncidentBusy(incident.id)}
-                                                    onClick={() => runAction(
-                                                        () => acknowledge(incident.id).unwrap(),
-                                                        incident.id
-                                                    )}
+                                                    disabled={acknowledging}
+                                                    onClick={() => executeResponderAction({
+                                                        incidentId: incident.id,
+                                                        actionName: 'acknowledge',
+                                                        mutationFn: () => acknowledge(incident.id).unwrap(),
+                                                        successText: 'Incident acknowledged successfully.',
+                                                    })}
                                                 >
-                                                    Acknowledge
+                                                    <ActionButtonLabel
+                                                        pending={acknowledging}
+                                                        pendingText="Acknowledging..."
+                                                        idleText="Acknowledge"
+                                                    />
                                                 </button>
                                             )}
 
@@ -285,13 +325,19 @@ export default function MyIncidents() {
                                                 <button
                                                     type="button"
                                                     className="button button-primary"
-                                                    disabled={isIncidentBusy(incident.id)}
-                                                    onClick={() => runAction(
-                                                        () => startInvestigation(incident.id).unwrap(),
-                                                        incident.id
-                                                    )}
+                                                    disabled={starting}
+                                                    onClick={() => executeResponderAction({
+                                                        incidentId: incident.id,
+                                                        actionName: 'investigate',
+                                                        mutationFn: () => startInvestigation(incident.id).unwrap(),
+                                                        successText: 'Investigation started successfully.',
+                                                    })}
                                                 >
-                                                    Start investigation
+                                                    <ActionButtonLabel
+                                                        pending={starting}
+                                                        pendingText="Starting..."
+                                                        idleText="Start investigation"
+                                                    />
                                                 </button>
                                             )}
                                         </div>
@@ -332,10 +378,14 @@ export default function MyIncidents() {
                                                     <button
                                                         type="button"
                                                         className="button button-secondary mt-2"
-                                                        disabled={isIncidentBusy(incident.id)}
+                                                        disabled={savingNote}
                                                         onClick={() => handleNote(incident.id)}
                                                     >
-                                                        Save note
+                                                        <ActionButtonLabel
+                                                            pending={savingNote}
+                                                            pendingText="Saving note..."
+                                                            idleText="Save note"
+                                                        />
                                                     </button>
                                                 </div>
 
@@ -373,10 +423,14 @@ export default function MyIncidents() {
                                                     <button
                                                         type="button"
                                                         className="button button-primary mt-2"
-                                                        disabled={isIncidentBusy(incident.id)}
+                                                        disabled={resolving}
                                                         onClick={() => handleResolve(incident.id)}
                                                     >
-                                                        Resolve incident
+                                                        <ActionButtonLabel
+                                                            pending={resolving}
+                                                            pendingText="Resolving..."
+                                                            idleText="Resolve incident"
+                                                        />
                                                     </button>
                                                 </div>
                                             </div>
