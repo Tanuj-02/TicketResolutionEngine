@@ -1,6 +1,8 @@
 import { configureStore } from "@reduxjs/toolkit";
-import authReducer from "../features/auth/authSlice";
+import authReducer, { expireSession } from "../features/auth/authSlice";
 import { api } from './api';
+import { registerUnauthorizedHandler } from './axiosInstance';
+
 const store = configureStore({
   reducer: {
     auth: authReducer,
@@ -8,4 +10,10 @@ const store = configureStore({
   },
   middleware: getDefaultMiddleware => getDefaultMiddleware().concat(api.middleware)
 });
+
+registerUnauthorizedHandler((message) => {
+  store.dispatch(expireSession(message));
+  store.dispatch(api.util.resetApiState());
+});
+
 export default store;

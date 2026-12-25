@@ -1,6 +1,7 @@
 
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import authService from "./authService";
+import { getApiErrorMessage } from "../../utils/getApiErrorMessage";
 
 // Restore authentication data when the application starts
 const storedAuth = authService.getAuthData();
@@ -13,6 +14,7 @@ const initialState = {
     ),
     isLoading: false,
     error: null,
+    sessionMessage: null,
 };
 
 // Login API operation
@@ -23,9 +25,7 @@ export const loginUser = createAsyncThunk(
             return await authService.login(credentials);
         } catch (error) {
             return rejectWithValue(
-                error.response?.data?.message ||
-                error.response?.data?.error ||
-                "Login failed. Please try again."
+                getApiErrorMessage(error, "Login failed. Please try again.")
             );
         }
     }
@@ -39,9 +39,7 @@ export const registerUser = createAsyncThunk(
             return await authService.register(userData);
         } catch (error) {
             return rejectWithValue(
-                error.response?.data?.message ||
-                error.response?.data?.error ||
-                "Registration failed. Please try again."
+                getApiErrorMessage(error, "Registration failed. Please try again.")
             );
         }
     }
@@ -59,10 +57,25 @@ const authSlice = createSlice({
             state.isAuthenticated = false;
             state.isLoading = false;
             state.error = null;
+            state.sessionMessage = null;
+        },
+
+        expireSession: (state, action) => {
+            state.user = null;
+            state.accessToken = null;
+            state.isAuthenticated = false;
+            state.isLoading = false;
+            state.error = null;
+            state.sessionMessage =
+                action.payload || "Your session has expired. Please sign in again.";
         },
 
         clearAuthError: (state) => {
             state.error = null;
+        },
+
+        clearSessionMessage: (state) => {
+            state.sessionMessage = null;
         },
     },
 
@@ -88,6 +101,7 @@ const authSlice = createSlice({
                 state.accessToken = action.payload.accessToken;
                 state.isAuthenticated = true;
                 state.error = null;
+                state.sessionMessage = null;
             })
 
             // Login failed
@@ -119,6 +133,6 @@ const authSlice = createSlice({
     },
 });
 
-export const { logout, clearAuthError } = authSlice.actions;
+export const { logout, expireSession, clearAuthError, clearSessionMessage } = authSlice.actions;
 
 export default authSlice.reducer;

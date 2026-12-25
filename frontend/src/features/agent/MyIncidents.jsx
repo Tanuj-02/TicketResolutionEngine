@@ -55,6 +55,25 @@ export default function MyIncidents() {
     const isIncidentBusy = (incidentId) =>
         busy && activeIncidentId === incidentId;
 
+    async function handleMutationError(err) {
+        const status = err?.status ?? err?.response?.status;
+
+        if (status === 403) {
+            setActionError('You do not have permission to perform this action.');
+            return;
+        }
+
+        if (status === 409) {
+            setActionError(
+                'This incident was updated by another user. The latest details have been refreshed. Please review and try again.'
+            );
+            await refetch();
+            return;
+        }
+
+        setActionError(getApiErrorMessage(err));
+    }
+
     async function runAction(action, incidentId) {
         setActionError('');
         setActiveIncidentId(incidentId);
@@ -63,19 +82,19 @@ export default function MyIncidents() {
             await action();
             await refetch();
         } catch (err) {
-            setActionError(getApiErrorMessage(err));
+            await handleMutationError(err);
         } finally {
             setActiveIncidentId(null);
         }
     }
 
-    function handleNoteChange(incidentId, value) {
-        setNotes(current => ({ ...current, [incidentId]: value }));
+    function updateValidatedField(incidentId, value, maxLength, validator, setValues, setErrors) {
+        setValues(current => ({ ...current, [incidentId]: value }));
 
-        const validationError = validateInvestigationNote(value);
-        setNoteErrors(current => {
+        const validationError = validator(value);
+        setErrors(current => {
             const hadError = Boolean(current[incidentId]);
-            if (value.length > MAX_NOTE_LENGTH) {
+            if (value.length > maxLength) {
                 return { ...current, [incidentId]: validationError };
             }
             if (hadError && !validationError) {
@@ -88,6 +107,10 @@ export default function MyIncidents() {
             }
             return current;
         });
+    }
+
+    function handleNoteChange(incidentId, value) {
+        updateValidatedField(incidentId, value, MAX_NOTE_LENGTH, validateInvestigationNote, setNotes, setNoteErrors);
     }
 
     async function handleNote(incidentId) {
@@ -113,31 +136,14 @@ export default function MyIncidents() {
             });
             await refetch();
         } catch (err) {
-            setActionError(getApiErrorMessage(err));
+            await handleMutationError(err);
         } finally {
             setActiveIncidentId(null);
         }
     }
 
     function handleResolutionChange(incidentId, value) {
-        setResolutions(current => ({ ...current, [incidentId]: value }));
-
-        const validationError = validateResolutionText(value);
-        setResolutionErrors(current => {
-            const hadError = Boolean(current[incidentId]);
-            if (value.length > MAX_RESOLUTION_LENGTH) {
-                return { ...current, [incidentId]: validationError };
-            }
-            if (hadError && !validationError) {
-                const next = { ...current };
-                delete next[incidentId];
-                return next;
-            }
-            if (hadError) {
-                return { ...current, [incidentId]: validationError };
-            }
-            return current;
-        });
+        updateValidatedField(incidentId, value, MAX_RESOLUTION_LENGTH, validateResolutionText, setResolutions, setResolutionErrors);
     }
 
     async function handleResolve(incidentId) {
@@ -163,7 +169,7 @@ export default function MyIncidents() {
             });
             await refetch();
         } catch (err) {
-            setActionError(getApiErrorMessage(err));
+            await handleMutationError(err);
         } finally {
             setActiveIncidentId(null);
         }
