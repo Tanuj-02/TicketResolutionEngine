@@ -6,13 +6,7 @@ import {
     useAddInvestigationNoteMutation,
     useResolveIncidentMutation
 } from '../../app/api';
-
-function errorMessage(error) {
-    return error?.data?.message
-        || error?.data?.error
-        || error?.message
-        || 'Something went wrong. Please try again.';
-}
+import { getApiErrorMessage } from '../../utils/getApiErrorMessage';
 
 function statusLabel(status) {
     return status?.replaceAll('_', ' ') || 'UNKNOWN';
@@ -58,7 +52,7 @@ export default function MyIncidents() {
             await action();
             await refetch();
         } catch (err) {
-            setActionError(errorMessage(err));
+            setActionError(getApiErrorMessage(err));
         } finally {
             setActiveIncidentId(null);
         }
@@ -77,7 +71,7 @@ export default function MyIncidents() {
             setNotes(current => ({ ...current, [incidentId]: '' }));
             await refetch();
         } catch (err) {
-            setActionError(errorMessage(err));
+            setActionError(getApiErrorMessage(err));
         } finally {
             setActiveIncidentId(null);
         }
@@ -98,7 +92,7 @@ export default function MyIncidents() {
             await resolveIncident({ incidentId, resolution }).unwrap();
             await refetch();
         } catch (err) {
-            setActionError(errorMessage(err));
+            setActionError(getApiErrorMessage(err));
         } finally {
             setActiveIncidentId(null);
         }
@@ -130,7 +124,7 @@ export default function MyIncidents() {
 
             {(error || actionError) && (
                 <div className="alert alert-error" role="alert">
-                    {actionError || errorMessage(error)}
+                    {actionError || getApiErrorMessage(error)}
                 </div>
             )}
 

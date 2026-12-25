@@ -1,5 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import axios from './axiosInstance';
+import { getApiErrorMessage } from '../utils/getApiErrorMessage';
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: async ({
@@ -19,11 +20,21 @@ export const api = createApi({
         data: response.data
       };
     } catch (error) {
+      if (!error.response) {
+        return {
+          error: {
+            status: error.code === 'ECONNABORTED' ? 'TIMEOUT_ERROR' : 'FETCH_ERROR',
+            code: error.code,
+            isNetworkError: true,
+            message: 'Unable to connect to the server. Please try again.'
+          }
+        };
+      }
       return {
         error: {
-          status: error.response?.status,
-          data: error.response?.data,
-          message: error.code === 'ECONNABORTED' ? 'The request took too long. Please try again.' : 'Unable to reach the server. Please try again.'
+          status: error.response.status,
+          data: error.response.data,
+          message: getApiErrorMessage(error)
         }
       };
     }
@@ -254,5 +265,5 @@ export const {
   useResolveIncidentMutation
 } = api;
 export function errorMessage(error) {
-  return error?.data?.message || error?.message || 'This request could not be completed. Please try again.';
+  return getApiErrorMessage(error);
 }
