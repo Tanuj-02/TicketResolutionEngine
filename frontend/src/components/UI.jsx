@@ -1,5 +1,6 @@
 import Icon from './Icon';
 import { errorMessage } from '../app/api';
+import LoadingState from './common/LoadingState';
 export function Badge({
   value
 }) {
@@ -21,10 +22,7 @@ export function Alert({
 export function Loading({
   text = 'Loading your workspace…'
 }) {
-  return <div className="loading" role="status">
-    <span className="spinner" />
-    {text}
-  </div>;
+  return <LoadingState message={text} compact />;
 }
 export function Empty({
   title = 'A clear desk. A fresh start.',

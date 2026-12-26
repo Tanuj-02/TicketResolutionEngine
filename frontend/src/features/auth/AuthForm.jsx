@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { loginUser, registerUser, clearAuthError } from './authSlice';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { loginUser, registerUser, clearAuthError, clearSessionMessage } from './authSlice';
 import { Brand } from '../../components/Layout';
 import Icon from '../../components/Icon';
 export default function AuthForm({
@@ -9,11 +9,19 @@ export default function AuthForm({
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     isLoading,
     error,
+    sessionMessage,
     isAuthenticated
   } = useSelector(state => state.auth);
+
+  const rawFrom = location.state?.from;
+  const returnPath =
+    rawFrom?.pathname && !['/login', '/register'].includes(rawFrom.pathname)
+      ? `${rawFrom.pathname}${rawFrom.search || ''}`
+      : '/dashboard';
   const [form, setForm] = useState({
     email: '',
     username: '',
@@ -43,6 +51,7 @@ export default function AuthForm({
   async function submit(event) {
     event.preventDefault();
     setLocalError('');
+    dispatch(clearSessionMessage());
     if (register && form.password !== form.confirmPassword) {
       setLocalError('The passwords do not match. Please try again.');
       return;
@@ -60,11 +69,11 @@ export default function AuthForm({
           email: form.email,
           password: form.password
         })).unwrap();
-        navigate('/dashboard');
+        navigate(returnPath, { replace: true });
       }
     } catch {/* Redux keeps the API error for the message below. */}
   }
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated) return <Navigate to={returnPath} replace />;
   return <div className="auth-page">
     <aside className="auth-story">
       <Brand />
@@ -135,8 +144,8 @@ export default function AuthForm({
               <label htmlFor="confirmPassword">Confirm password</label>
               <input id="confirmPassword" name="confirmPassword" type="password" autoComplete="new-password" value={form.confirmPassword} onChange={change} required placeholder="Enter your password again" />
             </>}
-            {(localError || error) && <p role="alert" className="alert">
-              {localError || error}
+            {(localError || error || (!register && sessionMessage)) && <p role="alert" className="alert">
+              {localError || error || sessionMessage}
             </p>}
             <button disabled={isLoading} className="button button-primary w-full mt-6">
               {isLoading ? 'Please wait…' : register ? 'Create account' : 'Sign in'}

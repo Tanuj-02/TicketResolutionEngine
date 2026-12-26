@@ -1,5 +1,23 @@
-
 import axios from "axios";
+
+const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
+
+let unauthorizedHandler = null;
+let isHandlingUnauthorized = false;
+
+export function registerUnauthorizedHandler(handler) {
+    unauthorizedHandler = handler;
+}
+
+export function resetUnauthorizedHandling() {
+    isHandlingUnauthorized = false;
+}
+
+function clearStoredSession() {
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("user");
+    localStorage.removeItem("expiresAt");
+}
 
 const axiosInstance = axios.create({
     baseURL: "",
@@ -19,6 +37,7 @@ axiosInstance.interceptors.request.use(
 
             if (token) {
                 config.headers.Authorization = `Bearer ${token}`;
+                isHandlingUnauthorized = false;
             }
         }
 
@@ -33,15 +52,18 @@ axiosInstance.interceptors.request.use(
 axiosInstance.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (
-            error.response?.status === 401 &&
-            !error.config?.url?.startsWith("/api/auth/")
-        ) {
-            localStorage.removeItem("accessToken");
-            localStorage.removeItem("user");
-            localStorage.removeItem("expiresAt");
+        const status = error.response?.status;
+        const isAuthRequest = error.config?.url?.startsWith("/api/auth/");
 
-            window.location.href = "/login";
+        if (status === 401 && !isAuthRequest && !isHandlingUnauthorized) {
+            isHandlingUnauthorized = true;
+            clearStoredSession();
+
+            if (typeof unauthorizedHandler === "function") {
+                unauthorizedHandler(SESSION_EXPIRED_MESSAGE);
+            } else if (window.location.pathname !== "/login") {
+                window.location.assign("/login");
+            }
         }
 
         return Promise.reject(error);
