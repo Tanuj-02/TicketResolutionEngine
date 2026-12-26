@@ -3,6 +3,7 @@ package com.runtimerangers.ticketresolutionengine.service;
 import com.runtimerangers.ticketresolutionengine.entity.AgentShift;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.enums.AgentSkill;
+import com.runtimerangers.ticketresolutionengine.enums.AssignmentFailureReason;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.repository.AgentShiftRepository;
@@ -33,7 +34,14 @@ public class AgentSelectionService {
     }
 
     @Transactional(readOnly = true)
-    public List<User> findEligibleAgents(AgentSkill requiredSkill) {
+    public AgentSelectionResult selectAgent(AgentSkill requiredSkill) {
+
+        if (requiredSkill == null) {
+            return new AgentSelectionResult(
+                    null,
+                    AssignmentFailureReason.CATEGORY_UNMAPPED
+            );
+        }
 
         List<User> skilledAgents = skillMappingRepository
                 .findBySkillAndAgent_RoleAndAgent_EnabledTrue(
@@ -45,7 +53,10 @@ public class AgentSelectionService {
                 .toList();
 
         if (skilledAgents.isEmpty()) {
-            return List.of();
+            return new AgentSelectionResult(
+                    null,
+                    AssignmentFailureReason.NO_AGENT_ON_SHIFT
+            );
         }
 
         List<Long> agentIds = skilledAgents.stream()
@@ -83,21 +94,24 @@ public class AgentSelectionService {
                 })
                 .toList();
 
+        if (agentsOnShift.isEmpty()) {
+            return new AgentSelectionResult(
+                    null,
+                    AssignmentFailureReason.NO_AGENT_ON_SHIFT
+            );
+        }
+
         List<TicketStatus> activeStatuses = List.of(
                 TicketStatus.ASSIGNED,
                 TicketStatus.IN_PROGRESS
         );
 
-        return agentsOnShift.stream()
-                .filter(agent -> {
-                    long workload = ticketRepository
-                            .countByAssignedAgent_IdAndStatusIn(
-                                    agent.getId(),
-                                    activeStatuses
-                            );
-
-                    return workload < agent.getMaxCapacity();
-                })
+        List<User> availableAgents = agentsOnShift.stream()
+                .filter(agent -> ticketRepository
+                        .countByAssignedAgent_IdAndStatusIn(
+                                agent.getId(),
+                                activeStatuses
+                        ) < agent.getMaxCapacity())
                 .sorted((first, second) -> {
                     long firstWorkload = ticketRepository
                             .countByAssignedAgent_IdAndStatusIn(
@@ -109,15 +123,29 @@ public class AgentSelectionService {
                                     second.getId(), activeStatuses
                             );
 
-                    int workloadComparison =
-                            Long.compare(firstWorkload, secondWorkload);
+                    int comparison = Long.compare(
+                            firstWorkload,
+                            secondWorkload
+                    );
 
-                    if (workloadComparison != 0) {
-                        return workloadComparison;
+                    if (comparison != 0) {
+                        return comparison;
                     }
 
                     return Long.compare(first.getId(), second.getId());
                 })
                 .toList();
+
+        if (availableAgents.isEmpty()) {
+            return new AgentSelectionResult(
+                    null,
+                    AssignmentFailureReason.ALL_AGENTS_AT_CAPACITY
+            );
+        }
+
+        return new AgentSelectionResult(
+                availableAgents.get(0),
+                null
+        );
     }
 }

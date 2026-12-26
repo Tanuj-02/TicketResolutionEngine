@@ -1,6 +1,7 @@
 
 package com.runtimerangers.ticketresolutionengine.dto.response;
 
+import com.runtimerangers.ticketresolutionengine.enums.AssignmentFailureReason;
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 
@@ -36,7 +37,9 @@ public record TicketResponse(
 
         LocalDateTime updatedAt,
 
-        String resolution
+        String resolution,
+
+        AssignmentFailureReason assignmentFailureReason
 
 ) {
 }
