@@ -1,5 +1,6 @@
 package com.runtimerangers.ticketresolutionengine.entity;
 
+import com.runtimerangers.ticketresolutionengine.enums.AgentSkill;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,4 +23,8 @@ public class TicketCategory {
 
     @Column(name = "description", length = 500)
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "required_skill", length = 50)
+    private AgentSkill requiredSkill;
 }
