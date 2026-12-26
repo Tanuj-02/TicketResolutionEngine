@@ -4,8 +4,10 @@ import com.runtimerangers.ticketresolutionengine.entity.AgentShift;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.enums.AgentSkill;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
+import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.repository.AgentShiftRepository;
 import com.runtimerangers.ticketresolutionengine.repository.AgentSkillMappingRepository;
+import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -19,10 +21,15 @@ import java.util.stream.Collectors;
 public class AgentSelectionService {
     private final AgentSkillMappingRepository skillMappingRepository;
     private final AgentShiftRepository shiftRepository;
+    private final TicketRepository ticketRepository;
+
     public AgentSelectionService(
-            AgentSkillMappingRepository skillMappingRepository,AgentShiftRepository shiftRepository) {
+            AgentSkillMappingRepository skillMappingRepository,
+            AgentShiftRepository shiftRepository,
+            TicketRepository ticketRepository) {
         this.skillMappingRepository = skillMappingRepository;
         this.shiftRepository = shiftRepository;
+        this.ticketRepository = ticketRepository;
     }
 
     @Transactional(readOnly = true)
@@ -34,7 +41,7 @@ public class AgentSelectionService {
                         Role.AGENT
                 )
                 .stream()
-                .map(AgentSkillMapping -> AgentSkillMapping.getAgent())
+                .map(mapping -> mapping.getAgent())
                 .toList();
 
         if (skilledAgents.isEmpty()) {
@@ -55,7 +62,7 @@ public class AgentSelectionService {
 
         LocalTime ticketTime = LocalTime.now();
 
-        return skilledAgents.stream()
+        List<User> agentsOnShift = skilledAgents.stream()
                 .filter(agent -> {
                     AgentShift shift = shiftsByAgentId.get(agent.getId());
 
@@ -73,6 +80,43 @@ public class AgentSelectionService {
 
                     return !ticketTime.isBefore(start)
                             || ticketTime.isBefore(end);
+                })
+                .toList();
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        return agentsOnShift.stream()
+                .filter(agent -> {
+                    long workload = ticketRepository
+                            .countByAssignedAgent_IdAndStatusIn(
+                                    agent.getId(),
+                                    activeStatuses
+                            );
+
+                    return workload < agent.getMaxCapacity();
+                })
+                .sorted((first, second) -> {
+                    long firstWorkload = ticketRepository
+                            .countByAssignedAgent_IdAndStatusIn(
+                                    first.getId(), activeStatuses
+                            );
+
+                    long secondWorkload = ticketRepository
+                            .countByAssignedAgent_IdAndStatusIn(
+                                    second.getId(), activeStatuses
+                            );
+
+                    int workloadComparison =
+                            Long.compare(firstWorkload, secondWorkload);
+
+                    if (workloadComparison != 0) {
+                        return workloadComparison;
+                    }
+
+                    return Long.compare(first.getId(), second.getId());
                 })
                 .toList();
     }
