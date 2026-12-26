@@ -27,4 +27,10 @@ public class TicketCategory {
     @Enumerated(EnumType.STRING)
     @Column(name = "required_skill", length = 50)
     private AgentSkill requiredSkill;
+
+    public TicketCategory(Long id, String name, String description) {
+        this.id = id;
+        this.name = name;
+        this.description = description;
+    }
 }
