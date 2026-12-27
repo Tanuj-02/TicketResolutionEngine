@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/admin/agents")
+@RequestMapping("/api/routing/admin/agents")
 @RequiredArgsConstructor
 public class AdminWorkloadController {
 

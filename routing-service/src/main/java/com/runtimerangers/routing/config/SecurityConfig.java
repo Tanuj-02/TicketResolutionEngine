@@ -41,7 +41,7 @@ public class SecurityConfig {
                         )
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/admin/**")
+                        .requestMatchers("/api/routing/admin/**")
                         .hasRole("ADMIN")
                         .anyRequest()
                         .authenticated()
