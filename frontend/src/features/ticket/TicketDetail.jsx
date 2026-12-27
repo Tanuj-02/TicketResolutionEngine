@@ -6,6 +6,7 @@ import { Badge, Alert, Loading } from '../../components/UI';
 import { dateLabel, displayName } from '../../components/format';
 import Icon from '../../components/Icon';
 import UserSelect from '../../components/UserSelect';
+import TicketSlaPanel from '../sla/TicketSlaPanel';
 export default function TicketDetail() {
   const {
     ticketId
@@ -212,6 +213,7 @@ function TicketContent({
             </div>
           </dl>
         </section>
+        {assigned && <TicketSlaPanel ticket={ticket} />}
         {user.role === 'ADMIN' && !['RESOLVED', 'CLOSED'].includes(ticket.status) && <form className="panel assignment-form" onSubmit={event => {
           event.preventDefault();
           if (!selectedAgent) return;

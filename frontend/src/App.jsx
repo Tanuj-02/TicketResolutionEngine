@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import Appearance from './pages/Appearance';
 import Administration from './pages/Administration';
+import RoutingSetup from './features/routing/RoutingSetup';
 import Knowledge from './pages/Knowledge';
 import NotFound from './pages/NotFound';
 import TicketList from './features/ticket/TicketList';
@@ -37,6 +38,7 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
             <Route path="/admin" element={<Administration />} />
+            <Route path="/admin/routing" element={<RoutingSetup />} />
             <Route path="/knowledge" element={<Knowledge />} />
           </Route>
           <Route path="/unauthorized" element={<NotFound denied />} />
