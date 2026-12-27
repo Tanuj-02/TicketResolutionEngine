@@ -1,0 +1,270 @@
+import { useState } from 'react';
+import { Alert } from '../../components/UI';
+import LoadingState from '../../components/common/LoadingState';
+import RetryState from '../../components/common/RetryState';
+import { displayName } from '../../components/format';
+import Icon from '../../components/Icon';
+import {
+  toUtcDateTimeInput,
+  toUtcIsoInstant,
+  validateAgentShiftCapacity,
+} from './routingValidation';
+
+function createShiftRow(startsAt = '', endsAt = '') {
+  return {
+    startsAt: toUtcDateTimeInput(startsAt),
+    endsAt: toUtcDateTimeInput(endsAt),
+  };
+}
+
+function AgentShiftCapacityEditor({
+  selectedAgent,
+  initialShifts,
+  initialMaxActive,
+  isApiAvailable,
+  onSaveConfig,
+  isSaving,
+}) {
+  const [shifts, setShifts] = useState(() => (
+    initialShifts.map(shift => createShiftRow(shift.startsAt, shift.endsAt))
+  ));
+  const [maxActive, setMaxActive] = useState(() => (
+    initialMaxActive === null || initialMaxActive === undefined ? '' : String(initialMaxActive)
+  ));
+  const [maxActiveError, setMaxActiveError] = useState('');
+  const [shiftErrors, setShiftErrors] = useState([]);
+  const [saveError, setSaveError] = useState(null);
+  const [successMessage, setSuccessMessage] = useState('');
+
+  function addShiftRow() {
+    setShifts(prev => [...prev, { startsAt: '', endsAt: '' }]);
+    setShiftErrors(prev => [...prev, null]);
+    setSaveError(null);
+    setSuccessMessage('');
+  }
+
+  function removeShiftRow(index) {
+    setShifts(prev => prev.filter((_, rowIndex) => rowIndex !== index));
+    setShiftErrors(prev => prev.filter((_, rowIndex) => rowIndex !== index));
+    setSaveError(null);
+    setSuccessMessage('');
+  }
+
+  function updateShiftRow(index, field, value) {
+    setShifts(prev => prev.map((row, rowIndex) => (
+      rowIndex === index ? { ...row, [field]: value } : row
+    )));
+    setShiftErrors(prev => prev.map((err, rowIndex) => (rowIndex === index ? null : err)));
+    setSaveError(null);
+    setSuccessMessage('');
+  }
+
+  function handleMaxActiveChange(event) {
+    setMaxActive(event.target.value);
+    setMaxActiveError('');
+    setSaveError(null);
+    setSuccessMessage('');
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (isSaving) return;
+
+    setSaveError(null);
+    setSuccessMessage('');
+
+    const validation = validateAgentShiftCapacity(shifts, maxActive);
+    setMaxActiveError(validation.maxActiveError || '');
+    setShiftErrors(validation.shiftErrors);
+
+    if (!validation.isValid || !isApiAvailable) {
+      return;
+    }
+
+    try {
+      await onSaveConfig({
+        agentId: selectedAgent.id,
+        shifts: shifts.map(shift => ({
+          startsAt: toUtcIsoInstant(shift.startsAt),
+          endsAt: toUtcIsoInstant(shift.endsAt),
+        })),
+        maxActive: Number(String(maxActive).trim()),
+      });
+      setSuccessMessage(`Saved shifts and capacity for ${displayName(selectedAgent.username)}.`);
+    } catch (error) {
+      setSaveError(error);
+    }
+  }
+
+  return (
+    <form className="admin-form mt-4" onSubmit={handleSubmit} noValidate>
+      <p className="field-hint mb-3">
+        Configuring shifts (UTC) and capacity for <strong>{displayName(selectedAgent.username)}</strong> (Agent #{selectedAgent.id}).
+      </p>
+
+      <div>
+        <label htmlFor="routing-max-active">Maximum active tickets</label>
+        <input
+          id="routing-max-active"
+          type="number"
+          min={0}
+          step={1}
+          value={maxActive}
+          onChange={handleMaxActiveChange}
+          disabled={isSaving}
+          placeholder="e.g. 5 (0 means no available slots)"
+          aria-invalid={Boolean(maxActiveError)}
+          aria-describedby={maxActiveError ? 'routing-max-active-error' : 'routing-max-active-hint'}
+        />
+        <p id="routing-max-active-hint" className="field-hint mt-1">
+          Schema constraint: whole number &gt;= 0 (0 means no available slots).
+        </p>
+        {maxActiveError && (
+          <p id="routing-max-active-error" className="alert mt-2" role="alert">
+            {maxActiveError}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-5">
+        <div className="flex items-center justify-between gap-3">
+          <h3>Shift windows (UTC)</h3>
+          <button
+            type="button"
+            className="button button-secondary button-small"
+            onClick={addShiftRow}
+            disabled={isSaving}
+          >
+            <Icon name="plus" size={14} />
+            Add shift
+          </button>
+        </div>
+        <p className="field-hint mt-1">
+          Inclusive start, exclusive end. End time must be after start time.
+        </p>
+
+        {!shifts.length ? (
+          <p className="muted mt-3">No shift windows configured.</p>
+        ) : (
+          <div className="flex flex-col gap-3 mt-3">
+            {shifts.map((shift, index) => (
+              <div key={index} className="rounded-lg border border-(--line) p-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={`shift-start-${index}`}>Shift {index + 1} start (UTC)</label>
+                    <input
+                      id={`shift-start-${index}`}
+                      type="datetime-local"
+                      value={shift.startsAt}
+                      onChange={event => updateShiftRow(index, 'startsAt', event.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`shift-end-${index}`}>Shift {index + 1} end (UTC)</label>
+                    <input
+                      id={`shift-end-${index}`}
+                      type="datetime-local"
+                      value={shift.endsAt}
+                      onChange={event => updateShiftRow(index, 'endsAt', event.target.value)}
+                      disabled={isSaving}
+                    />
+                  </div>
+                </div>
+                {shiftErrors[index] && (
+                  <p className="alert mt-2" role="alert">
+                    {shiftErrors[index]}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="button button-secondary button-small mt-3"
+                  onClick={() => removeShiftRow(index)}
+                  disabled={isSaving}
+                >
+                  Remove shift {index + 1}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Alert error={saveError} />
+      <Alert success>{successMessage}</Alert>
+
+      <button
+        type="submit"
+        className="button button-primary mt-5"
+        disabled={!isApiAvailable || isSaving}
+      >
+        {isSaving ? 'Saving configuration…' : 'Save shifts & capacity'}
+      </button>
+    </form>
+  );
+}
+
+export default function AgentShiftCapacityForm({
+  selectedAgent = null,
+  initialShifts = [],
+  initialMaxActive = null,
+  isLoadingConfig = false,
+  configError = null,
+  onRetryConfig,
+  onSaveConfig,
+  isSaving = false,
+}) {
+  const isApiAvailable = typeof onSaveConfig === 'function';
+  const shiftSignature = initialShifts.map(shift => `${shift.startsAt || ''}-${shift.endsAt || ''}`).join('|');
+  const editorKey = `${selectedAgent?.id || 'none'}:${initialMaxActive ?? ''}:${shiftSignature}`;
+
+  return (
+    <section className="panel p-6" aria-labelledby="routing-shift-capacity-heading">
+      <div className="panel-heading">
+        <div>
+          <span className="form-icon">
+            <Icon name="clock" />
+          </span>
+          <h2 id="routing-shift-capacity-heading">Shifts &amp; capacity</h2>
+          <p>
+            Define UTC shift windows and the maximum number of active tickets an agent can hold.
+          </p>
+        </div>
+      </div>
+
+      {!isApiAvailable && (
+        <div className="info-note mb-4" role="status">
+          Client validation reflects <code>V1__routing_foundation.sql</code> (
+          <code>ends_at &gt; starts_at</code> UTC, <code>max_active &gt;= 0</code>). Loading and
+          saving require Ankit&apos;s agent configuration API (not yet implemented in{' '}
+          <code>routing-service</code>).
+        </div>
+      )}
+
+      {!selectedAgent ? (
+        <p className="field-hint">
+          Select an enabled agent in Agent skill assignment to configure shifts and capacity.
+        </p>
+      ) : configError ? (
+        <RetryState
+          error={configError}
+          onRetry={onRetryConfig}
+          title="Unable to load shifts and capacity"
+          compact
+        />
+      ) : isLoadingConfig ? (
+        <LoadingState message="Loading shift and capacity configuration…" compact />
+      ) : (
+        <AgentShiftCapacityEditor
+          key={editorKey}
+          selectedAgent={selectedAgent}
+          initialShifts={initialShifts}
+          initialMaxActive={initialMaxActive}
+          isApiAvailable={isApiAvailable}
+          onSaveConfig={onSaveConfig}
+          isSaving={isSaving}
+        />
+      )}
+    </section>
+  );
+}

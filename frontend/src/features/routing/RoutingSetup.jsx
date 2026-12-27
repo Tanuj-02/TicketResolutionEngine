@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { PageTitle } from '../../components/UI';
-import Icon from '../../components/Icon';
 import CategorySkillForm from './CategorySkillForm';
 import AgentSkillForm from './AgentSkillForm';
+import AgentShiftCapacityForm from './AgentShiftCapacityForm';
 
 export default function RoutingSetup() {
   const [selectedAgent, setSelectedAgent] = useState(null);
@@ -31,15 +31,7 @@ export default function RoutingSetup() {
             onSelectAgent={setSelectedAgent}
           />
 
-          <section className="panel p-6" aria-labelledby="routing-shift-capacity-heading">
-            <span className="form-icon">
-              <Icon name="clock" />
-            </span>
-            <h2 id="routing-shift-capacity-heading">Shifts &amp; capacity</h2>
-            <p className="muted mt-2">
-              Define UTC shift windows and the maximum number of active tickets an agent can hold.
-            </p>
-          </section>
+          <AgentShiftCapacityForm selectedAgent={selectedAgent} />
         </div>
       </div>
     </>
