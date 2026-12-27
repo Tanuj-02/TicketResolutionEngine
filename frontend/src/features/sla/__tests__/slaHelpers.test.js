@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deriveSlaState,
   formatLocalDateTime,
+  formatOverdueMinutes,
   formatRemainingDuration,
   parseUtcInstant,
 } from '../slaHelpers';
@@ -111,5 +112,14 @@ describe('slaHelpers', () => {
       key: 'UNAVAILABLE',
       isCountdownActive: false,
     });
+  });
+
+  it('formats overdue minutes safely across sub-minute, minutes, hours, days, and invalid inputs', () => {
+    expect(formatOverdueMinutes(260)).toBe('4h 20m');
+    expect(formatOverdueMinutes(45)).toBe('45m');
+    expect(formatOverdueMinutes(1500)).toBe('1d 1h');
+    expect(formatOverdueMinutes(0)).toBe('< 1m');
+    expect(formatOverdueMinutes(-5)).toBe('—');
+    expect(formatOverdueMinutes(null)).toBe('—');
   });
 });

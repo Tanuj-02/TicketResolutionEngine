@@ -80,4 +80,29 @@ describe('SLA RTK Query endpoint', () => {
     expect(mockAxios).toHaveBeenCalledTimes(3);
     sub.unsubscribe();
   });
+
+  it('requests /api/sla/escalations with pagination and optional filters', async () => {
+    const escalationPage = {
+      content: [],
+      page: 1,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+      summary: { activeBreaches: 0, resolvedLateTickets: 0 },
+    };
+    mockAxios.mockResolvedValueOnce({ data: escalationPage });
+
+    const store = createTestStore();
+    const result = await store.dispatch(
+      api.endpoints.slaEscalations.initiate({ page: 1, size: 20, priority: 'HIGH', status: 'ACTIVE' })
+    );
+
+    expect(mockAxios).toHaveBeenCalledWith({
+      url: '/api/sla/escalations',
+      method: 'GET',
+      data: undefined,
+      params: { page: 1, size: 20, priority: 'HIGH', status: 'ACTIVE' },
+    });
+    expect(result.data).toEqual(escalationPage);
+  });
 });

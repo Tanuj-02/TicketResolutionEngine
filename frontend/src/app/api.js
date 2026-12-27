@@ -247,6 +247,20 @@ export const api = createApi({
         url: `/api/sla/tickets/${ticketId}`
       }),
       providesTags: (_result, _error, ticketId) => [{ type: 'Sla', id: ticketId }]
+    }),
+
+    // Admin SLA escalation queue (served by sla-service on port 8083)
+    slaEscalations: builder.query({
+      query: ({ page = 0, size = 10, priority, status } = {}) => ({
+        url: '/api/sla/escalations',
+        params: {
+          page,
+          size,
+          ...(priority ? { priority } : {}),
+          ...(status ? { status } : {})
+        }
+      }),
+      providesTags: [{ type: 'Sla', id: 'ESCALATIONS' }]
     })
   })
 });
@@ -271,7 +285,8 @@ export const {
   useStartInvestigationMutation,
   useAddInvestigationNoteMutation,
   useResolveIncidentMutation,
-  useTicketSlaQuery
+  useTicketSlaQuery,
+  useSlaEscalationsQuery
 } = api;
 export function errorMessage(error) {
   return getApiErrorMessage(error);
