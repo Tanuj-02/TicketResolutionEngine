@@ -3,6 +3,7 @@ package com.runtimerangers.ticketresolutionengine.service;
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.AgentWorkloadResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
@@ -18,6 +19,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 public class AdminService {
@@ -114,5 +117,27 @@ public class AdminService {
                 savedTicket.getCreatedAt(),
                 savedTicket.getUpdatedAt()
         );
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public List<AgentWorkloadResponse> getAgentWorkload() {
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        return userRepository.findAllByRoleAndEnabledTrue(Role.AGENT)
+                .stream()
+                .map(agent -> new AgentWorkloadResponse(
+                        agent.getId(),
+                        agent.getUsername(),
+                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                                agent.getId(),
+                                activeStatuses
+                        )
+                ))
+                .toList();
     }
 }
