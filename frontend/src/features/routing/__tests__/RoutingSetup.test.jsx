@@ -2,13 +2,27 @@ import { render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import authReducer from '../../auth/authSlice';
 import ProtectedRoute from '../../auth/Protected';
 import Layout from '../../../components/Layout';
 import ThemeProvider from '../../../context/ThemeProvider';
 import { api } from '../../../app/api';
 import RoutingSetup from '../RoutingSetup';
+
+vi.mock('../../../app/api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useCategoriesQuery: () => ({
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+  };
+});
 
 function renderWithRole(role, initialEntry = '/admin/routing', isAuthenticated = true) {
   const store = configureStore({
