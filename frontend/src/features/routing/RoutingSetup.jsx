@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { PageTitle } from '../../components/UI';
 import Icon from '../../components/Icon';
 import CategorySkillForm from './CategorySkillForm';
+import AgentSkillForm from './AgentSkillForm';
 
 export default function RoutingSetup() {
+  const [selectedAgent, setSelectedAgent] = useState(null);
+
   return (
     <>
       <PageTitle
@@ -22,15 +26,10 @@ export default function RoutingSetup() {
         <CategorySkillForm />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <section className="panel p-6" aria-labelledby="routing-agent-skills-heading">
-            <span className="form-icon">
-              <Icon name="user" />
-            </span>
-            <h2 id="routing-agent-skills-heading">Agent skill assignment</h2>
-            <p className="muted mt-2">
-              Search enabled support agents and manage the skills associated with each responder.
-            </p>
-          </section>
+          <AgentSkillForm
+            selectedAgent={selectedAgent}
+            onSelectAgent={setSelectedAgent}
+          />
 
           <section className="panel p-6" aria-labelledby="routing-shift-capacity-heading">
             <span className="form-icon">

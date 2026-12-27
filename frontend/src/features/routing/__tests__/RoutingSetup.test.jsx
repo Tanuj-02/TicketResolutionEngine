@@ -21,6 +21,11 @@ vi.mock('../../../app/api', async (importOriginal) => {
       error: null,
       refetch: vi.fn(),
     }),
+    useUsersQuery: () => ({
+      data: { content: [], totalPages: 0, last: true },
+      isFetching: false,
+      error: null,
+    }),
   };
 });
 
