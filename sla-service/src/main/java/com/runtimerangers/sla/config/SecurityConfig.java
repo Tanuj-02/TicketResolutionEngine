@@ -18,7 +18,9 @@ public class SecurityConfig {
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(roles);
         return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.requestMatchers("/api/sla/session").hasAnyRole("ADMIN","AGENT")
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers("/api/sla/session").hasAnyRole("ADMIN", "AGENT")
+                        .requestMatchers("/api/sla/escalations").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter))).build();
     }
