@@ -1,6 +1,8 @@
 package com.runtimerangers.routing.controller;
 
+import com.runtimerangers.routing.dto.request.AgentShiftsRequest;
 import com.runtimerangers.routing.dto.request.AgentSkillsRequest;
+import com.runtimerangers.routing.dto.response.AgentShiftsResponse;
 import com.runtimerangers.routing.dto.response.AgentSkillsResponse;
 import com.runtimerangers.routing.service.AgentRoutingConfigService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,5 +42,14 @@ public class AgentRoutingConfigController {
             @PathVariable @Positive(message = "Agent ID must be positive") Long agentId
     ) {
         return ResponseEntity.ok(agentRoutingConfigService.getAgentSkills(agentId));
+    }
+
+    @PutMapping("/{agentId}/shift")
+    @Operation(summary = "Save or replace UTC shift windows for an enabled agent (ADMIN)")
+    public ResponseEntity<AgentShiftsResponse> replaceAgentShifts(
+            @PathVariable @Positive(message = "Agent ID must be positive") Long agentId,
+            @Valid @RequestBody AgentShiftsRequest request
+    ) {
+        return ResponseEntity.ok(agentRoutingConfigService.replaceAgentShifts(agentId, request));
     }
 }

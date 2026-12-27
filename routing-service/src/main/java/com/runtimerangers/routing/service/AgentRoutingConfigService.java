@@ -1,13 +1,19 @@
 package com.runtimerangers.routing.service;
 
 import com.runtimerangers.routing.client.TicketBackendClient;
+import com.runtimerangers.routing.dto.request.AgentShiftsRequest;
 import com.runtimerangers.routing.dto.request.AgentSkillsRequest;
+import com.runtimerangers.routing.dto.request.ShiftWindowRequest;
+import com.runtimerangers.routing.dto.response.AgentShiftsResponse;
 import com.runtimerangers.routing.dto.response.AgentSkillsResponse;
+import com.runtimerangers.routing.dto.response.ShiftWindowResponse;
 import com.runtimerangers.routing.dto.response.SkillResponse;
+import com.runtimerangers.routing.entity.AgentShift;
 import com.runtimerangers.routing.entity.AgentSkill;
 import com.runtimerangers.routing.entity.Skill;
 import com.runtimerangers.routing.exception.BadRequestException;
 import com.runtimerangers.routing.exception.ResourceNotFoundException;
+import com.runtimerangers.routing.repository.AgentShiftRepository;
 import com.runtimerangers.routing.repository.AgentSkillRepository;
 import com.runtimerangers.routing.repository.SkillRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +30,7 @@ import java.util.stream.Collectors;
 public class AgentRoutingConfigService {
 
     private final AgentSkillRepository agentSkillRepository;
+    private final AgentShiftRepository agentShiftRepository;
     private final SkillRepository skillRepository;
     private final TicketBackendClient ticketBackendClient;
 
@@ -56,6 +63,45 @@ public class AgentRoutingConfigService {
     public AgentSkillsResponse getAgentSkills(Long agentId) {
         ticketBackendClient.verifyAgent(agentId);
         return new AgentSkillsResponse(agentId, loadAgentSkillResponses(agentId));
+    }
+
+    @Transactional
+    public AgentShiftsResponse replaceAgentShifts(Long agentId, AgentShiftsRequest request) {
+        ticketBackendClient.verifyAgent(agentId);
+        List<AgentShift> saved = persistShifts(agentId, request.shifts());
+        return new AgentShiftsResponse(agentId, saved.stream().map(ShiftWindowResponse::from).toList());
+    }
+
+    protected List<AgentShift> persistShifts(Long agentId, List<ShiftWindowRequest> shiftRequests) {
+        validateShiftWindows(shiftRequests);
+        agentShiftRepository.deleteAllByAgentId(agentId);
+
+        if (shiftRequests.isEmpty()) {
+            return List.of();
+        }
+
+        List<AgentShift> toSave = shiftRequests.stream()
+                .sorted(Comparator.comparing(ShiftWindowRequest::startsAt))
+                .map(req -> {
+                    AgentShift shift = new AgentShift();
+                    shift.setAgentId(agentId);
+                    shift.setStartsAt(req.startsAt());
+                    shift.setEndsAt(req.endsAt());
+                    return shift;
+                })
+                .toList();
+        return agentShiftRepository.saveAll(toSave);
+    }
+
+    private void validateShiftWindows(List<ShiftWindowRequest> shiftRequests) {
+        for (ShiftWindowRequest shift : shiftRequests) {
+            if (shift.startsAt() == null || shift.endsAt() == null) {
+                throw new BadRequestException("Invalid shift: both start time and end time are required.");
+            }
+            if (!shift.startsAt().isBefore(shift.endsAt())) {
+                throw new BadRequestException("Invalid shift: start time must be earlier than end time.");
+            }
+        }
     }
 
     private List<SkillResponse> loadAgentSkillResponses(Long agentId) {
