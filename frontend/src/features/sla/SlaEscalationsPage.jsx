@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSlaEscalationsQuery } from '../../app/api';
 import { PageTitle } from '../../components/UI';
+import EmptyState from '../../components/common/EmptyState';
+import LoadingState from '../../components/common/LoadingState';
+import RetryState from '../../components/common/RetryState';
 import Icon from '../../components/Icon';
 import { formatLocalDateTime, formatOverdueMinutes } from './slaHelpers';
 
@@ -37,6 +40,38 @@ function getStatusBadge(status) {
   };
 }
 
+function getEmptyStateCopy(status, priority) {
+  const hasFilters = Boolean(status || priority);
+
+  if (status === 'ACTIVE') {
+    return {
+      title: 'No active SLA breaches',
+      description: priority
+        ? `No unresolved ${formatPriorityLabel(priority)} tickets are currently past their SLA deadline. Changing filters may show other records.`
+        : 'All monitored unresolved tickets are currently within their SLA deadlines. Changing filters may show other records.',
+      hasFilters,
+    };
+  }
+
+  if (status === 'RESOLVED_LATE') {
+    return {
+      title: 'No resolved-late history found',
+      description: priority
+        ? `No resolved ${formatPriorityLabel(priority)} tickets missed their SLA deadline. Changing filters may show other records.`
+        : 'No resolved tickets were completed after their SLA deadline. Changing filters may show other records.',
+      hasFilters,
+    };
+  }
+
+  return {
+    title: 'No SLA escalations found',
+    description: hasFilters
+      ? 'No escalations match your current filter selection. Changing or clearing filters may show other records.'
+      : 'There are currently no active SLA breaches or resolved-late tickets.',
+    hasFilters,
+  };
+}
+
 export default function SlaEscalationsPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
@@ -44,7 +79,14 @@ export default function SlaEscalationsPage() {
   const [priority, setPriority] = useState('');
   const [status, setStatus] = useState('');
 
-  const { data, isLoading, isFetching, refetch } = useSlaEscalationsQuery({
+  const {
+    data,
+    error,
+    isError,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useSlaEscalationsQuery({
     page,
     size,
     priority: priority || undefined,
@@ -56,6 +98,7 @@ export default function SlaEscalationsPage() {
   const totalPages = data?.totalPages ?? 0;
   const summary = data?.summary;
   const hasFilters = Boolean(priority || status);
+  const emptyCopy = getEmptyStateCopy(status, priority);
 
   function handlePriorityChange(event) {
     setPriority(event.target.value);
@@ -90,7 +133,7 @@ export default function SlaEscalationsPage() {
         description="Monitor unresolved SLA breaches and review tickets resolved after their deadlines."
       />
 
-      {summary && (
+      {summary && !isError && (
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="panel">
             <p className="eyebrow">ACTIVE BREACHES</p>
@@ -113,7 +156,7 @@ export default function SlaEscalationsPage() {
         <div className="ticket-toolbar">
           <div className="flex items-center gap-3">
             <h2>Escalation queue</h2>
-            <span className="count-pill">{totalElements}</span>
+            <span className="count-pill">{isLoading ? '…' : totalElements}</span>
           </div>
 
           <div className="toolbar-controls">
@@ -177,7 +220,38 @@ export default function SlaEscalationsPage() {
           </div>
         </div>
 
-        {!isLoading && rows.length > 0 && (
+        {isLoading ? (
+          <LoadingState
+            message="Loading SLA escalations…"
+            subtext="Fetching active breaches and resolved-late history."
+          />
+        ) : isError ? (
+          <div className="p-4">
+            <RetryState
+              error={error}
+              onRetry={refetch}
+              isRetrying={isFetching}
+              title="Unable to load SLA escalations"
+            />
+          </div>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            iconName="clock"
+            title={emptyCopy.title}
+            description={emptyCopy.description}
+            action={
+              emptyCopy.hasFilters ? (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={handleClearFilters}
+                >
+                  Clear filters
+                </button>
+              ) : null
+            }
+          />
+        ) : (
           <div className="table-scroll">
             <table className="ticket-table">
               <thead>
@@ -263,7 +337,7 @@ export default function SlaEscalationsPage() {
             <button
               type="button"
               className="button button-secondary button-small"
-              disabled={page === 0 || isFetching}
+              disabled={page === 0 || isFetching || isLoading}
               onClick={() => setPage(page - 1)}
             >
               Previous
@@ -274,7 +348,7 @@ export default function SlaEscalationsPage() {
             <button
               type="button"
               className="button button-secondary button-small"
-              disabled={isFetching || totalPages === 0 || page + 1 >= totalPages}
+              disabled={isFetching || isLoading || totalPages === 0 || page + 1 >= totalPages}
               onClick={() => setPage(page + 1)}
             >
               Next
