@@ -19,8 +19,10 @@ public class SlaEscalationController {
     @GetMapping
     public ResponseEntity<SlaEscalationPageResponse> getEscalations(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String status
     ) {
-        return ResponseEntity.ok(slaEscalationService.getEscalations(page, size));
+        return ResponseEntity.ok(slaEscalationService.getEscalations(page, size, priority, status));
     }
 }

@@ -3,6 +3,7 @@ package com.runtimerangers.sla.service;
 import com.runtimerangers.sla.dto.response.EscalationStatus;
 import com.runtimerangers.sla.dto.response.SlaEscalationPageResponse;
 import com.runtimerangers.sla.entity.TicketDeadline;
+import com.runtimerangers.sla.exception.BadRequestException;
 import com.runtimerangers.sla.repository.TicketDeadlineRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,12 +45,12 @@ class SlaEscalationServiceTest {
         TicketDeadline resolvedLate = deadline(1025L, "MEDIUM", Instant.parse("2026-12-27T07:00:00Z"), Instant.parse("2026-12-27T07:45:00Z"));
 
         PageRequest pageable = PageRequest.of(0, 10);
-        when(ticketDeadlineRepository.findEscalations(NOW, pageable))
+        when(ticketDeadlineRepository.findAllEscalations(NOW, null, pageable))
                 .thenReturn(new PageImpl<>(List.of(active, resolvedLate), pageable, 2));
-        when(ticketDeadlineRepository.countActiveBreaches(NOW)).thenReturn(1L);
-        when(ticketDeadlineRepository.countResolvedLate()).thenReturn(1L);
+        when(ticketDeadlineRepository.countActiveBreaches(NOW, null)).thenReturn(1L);
+        when(ticketDeadlineRepository.countResolvedLate(null)).thenReturn(1L);
 
-        SlaEscalationPageResponse response = service.getEscalations(0, 10);
+        SlaEscalationPageResponse response = service.getEscalations(0, 10, null, null);
 
         assertThat(response.page()).isZero();
         assertThat(response.size()).isEqualTo(10);
@@ -69,14 +71,40 @@ class SlaEscalationServiceTest {
     }
 
     @Test
-    void getEscalations_rejectsInvalidPagination() {
-        assertThatThrownBy(() -> service.getEscalations(-1, 10))
-                .isInstanceOf(IllegalArgumentException.class)
+    void getEscalations_routesStatusAndPriorityFiltersCorrectly() {
+        TicketDeadline highActive = deadline(1038L, "HIGH", Instant.parse("2026-12-27T10:10:00Z"), null);
+        PageRequest pageable = PageRequest.of(0, 10);
+
+        when(ticketDeadlineRepository.findActiveEscalations(NOW, "HIGH", pageable))
+                .thenReturn(new PageImpl<>(List.of(highActive), pageable, 1));
+        when(ticketDeadlineRepository.countActiveBreaches(NOW, "HIGH")).thenReturn(1L);
+        when(ticketDeadlineRepository.countResolvedLate("HIGH")).thenReturn(0L);
+
+        SlaEscalationPageResponse response = service.getEscalations(0, 10, "high", "active");
+
+        verify(ticketDeadlineRepository).findActiveEscalations(NOW, "HIGH", pageable);
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.content().get(0).priority()).isEqualTo("HIGH");
+        assertThat(response.content().get(0).overdueDurationMinutes()).isEqualTo(130L);
+    }
+
+    @Test
+    void getEscalations_rejectsInvalidPaginationAndFilters() {
+        assertThatThrownBy(() -> service.getEscalations(-1, 10, null, null))
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Page index must be zero or positive.");
 
-        assertThatThrownBy(() -> service.getEscalations(0, 0))
-                .isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> service.getEscalations(0, 0, null, null))
+                .isInstanceOf(BadRequestException.class)
                 .hasMessage("Page size must be between 1 and 100.");
+
+        assertThatThrownBy(() -> service.getEscalations(0, 10, "URGENT", null))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Unsupported priority filter");
+
+        assertThatThrownBy(() -> service.getEscalations(0, 10, null, "CLOSED"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Unsupported status filter");
     }
 
     private TicketDeadline deadline(Long id, String priority, Instant dueAt, Instant resolvedAt) {

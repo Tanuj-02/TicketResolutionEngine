@@ -15,8 +15,54 @@ public interface TicketDeadlineRepository extends JpaRepository<TicketDeadline, 
             value = """
                     SELECT d FROM TicketDeadline d
                     WHERE d.dueAt IS NOT NULL
+                      AND d.resolvedAt IS NULL
+                      AND d.dueAt < :now
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                    ORDER BY d.dueAt ASC, d.ticketId ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(d) FROM TicketDeadline d
+                    WHERE d.dueAt IS NOT NULL
+                      AND d.resolvedAt IS NULL
+                      AND d.dueAt < :now
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                    """
+    )
+    Page<TicketDeadline> findActiveEscalations(
+            @Param("now") Instant now,
+            @Param("priority") String priority,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    SELECT d FROM TicketDeadline d
+                    WHERE d.dueAt IS NOT NULL
+                      AND d.resolvedAt IS NOT NULL
+                      AND d.resolvedAt > d.dueAt
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                    ORDER BY d.dueAt ASC, d.ticketId ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(d) FROM TicketDeadline d
+                    WHERE d.dueAt IS NOT NULL
+                      AND d.resolvedAt IS NOT NULL
+                      AND d.resolvedAt > d.dueAt
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                    """
+    )
+    Page<TicketDeadline> findResolvedLateEscalations(
+            @Param("priority") String priority,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    SELECT d FROM TicketDeadline d
+                    WHERE d.dueAt IS NOT NULL
                       AND ((d.resolvedAt IS NULL AND d.dueAt < :now)
                         OR (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt))
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
                     ORDER BY CASE WHEN d.resolvedAt IS NULL THEN 0 ELSE 1 END ASC, d.dueAt ASC, d.ticketId ASC
                     """,
             countQuery = """
@@ -24,19 +70,30 @@ public interface TicketDeadlineRepository extends JpaRepository<TicketDeadline, 
                     WHERE d.dueAt IS NOT NULL
                       AND ((d.resolvedAt IS NULL AND d.dueAt < :now)
                         OR (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt))
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
                     """
     )
-    Page<TicketDeadline> findEscalations(@Param("now") Instant now, Pageable pageable);
+    Page<TicketDeadline> findAllEscalations(
+            @Param("now") Instant now,
+            @Param("priority") String priority,
+            Pageable pageable
+    );
 
     @Query("""
             SELECT COUNT(d) FROM TicketDeadline d
-            WHERE d.dueAt IS NOT NULL AND d.resolvedAt IS NULL AND d.dueAt < :now
+            WHERE d.dueAt IS NOT NULL
+              AND d.resolvedAt IS NULL
+              AND d.dueAt < :now
+              AND (:priority IS NULL OR UPPER(d.priority) = :priority)
             """)
-    long countActiveBreaches(@Param("now") Instant now);
+    long countActiveBreaches(@Param("now") Instant now, @Param("priority") String priority);
 
     @Query("""
             SELECT COUNT(d) FROM TicketDeadline d
-            WHERE d.dueAt IS NOT NULL AND d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt
+            WHERE d.dueAt IS NOT NULL
+              AND d.resolvedAt IS NOT NULL
+              AND d.resolvedAt > d.dueAt
+              AND (:priority IS NULL OR UPPER(d.priority) = :priority)
             """)
-    long countResolvedLate();
+    long countResolvedLate(@Param("priority") String priority);
 }
