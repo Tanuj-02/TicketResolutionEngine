@@ -1,9 +1,11 @@
 package com.runtimerangers.routing.controller;
 
 import com.runtimerangers.routing.dto.request.AgentCapacityRequest;
+import com.runtimerangers.routing.dto.request.AgentRoutingConfigurationRequest;
 import com.runtimerangers.routing.dto.request.AgentShiftsRequest;
 import com.runtimerangers.routing.dto.request.AgentSkillsRequest;
 import com.runtimerangers.routing.dto.response.AgentCapacityResponse;
+import com.runtimerangers.routing.dto.response.AgentRoutingConfigurationResponse;
 import com.runtimerangers.routing.dto.response.AgentShiftsResponse;
 import com.runtimerangers.routing.dto.response.AgentSkillsResponse;
 import com.runtimerangers.routing.service.AgentRoutingConfigService;
@@ -62,5 +64,22 @@ public class AgentRoutingConfigController {
             @Valid @RequestBody AgentCapacityRequest request
     ) {
         return ResponseEntity.ok(agentRoutingConfigService.saveOrUpdateCapacity(agentId, request));
+    }
+
+    @GetMapping("/{agentId}/configuration")
+    @Operation(summary = "Retrieve complete routing configuration for an agent (ADMIN)")
+    public ResponseEntity<AgentRoutingConfigurationResponse> getAgentConfiguration(
+            @PathVariable @Positive(message = "Agent ID must be positive") Long agentId
+    ) {
+        return ResponseEntity.ok(agentRoutingConfigService.getAgentConfiguration(agentId));
+    }
+
+    @PutMapping("/{agentId}/configuration")
+    @Operation(summary = "Atomically save or update routing configuration for an enabled agent (ADMIN)")
+    public ResponseEntity<AgentRoutingConfigurationResponse> updateAgentConfiguration(
+            @PathVariable @Positive(message = "Agent ID must be positive") Long agentId,
+            @Valid @RequestBody AgentRoutingConfigurationRequest request
+    ) {
+        return ResponseEntity.ok(agentRoutingConfigService.updateAgentConfiguration(agentId, request));
     }
 }
