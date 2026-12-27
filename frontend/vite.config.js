@@ -12,6 +12,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
+      '/api/sla': process.env.SLA_PROXY_TARGET || 'http://127.0.0.1:8083',
       '/api/incidents': incidentTarget,
       '/api/application-services': incidentTarget,
       '/api': ticketTarget,
