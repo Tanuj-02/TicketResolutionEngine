@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class AdminService {
@@ -130,6 +131,35 @@ public class AdminService {
 
         return userRepository.findAllByRoleAndEnabledTrue(Role.AGENT)
                 .stream()
+                .map(agent -> new AgentWorkloadResponse(
+                        agent.getId(),
+                        agent.getUsername(),
+                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                                agent.getId(),
+                                activeStatuses
+                        )
+                ))
+                .toList();
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public List<AgentWorkloadResponse> getAgentWorkloadByIds(List<Long> agentIds) {
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        Set<Long> requestedIds = Set.copyOf(agentIds);
+
+        List<User> agents = userRepository.findAllByIdInAndRoleAndEnabledTrue(
+                agentIds,
+                Role.AGENT
+        );
+
+        return agents.stream()
+                .filter(agent -> requestedIds.contains(agent.getId()))
                 .map(agent -> new AgentWorkloadResponse(
                         agent.getId(),
                         agent.getUsername(),
