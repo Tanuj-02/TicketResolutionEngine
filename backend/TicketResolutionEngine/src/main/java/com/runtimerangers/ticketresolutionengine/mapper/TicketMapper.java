@@ -1,9 +1,8 @@
 package com.runtimerangers.ticketresolutionengine.mapper;
 
+import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.entity.User;
-import com.runtimerangers.ticketresolutionengine.dto.response.TicketResponse;
-
 import com.runtimerangers.ticketresolutionengine.enums.AssignmentFailureReason;
 import org.springframework.stereotype.Component;
 
@@ -11,15 +10,23 @@ import org.springframework.stereotype.Component;
 public class TicketMapper {
 
     public TicketResponse toResponse(Ticket ticket) {
-        return toResponse(ticket, null);
+        return toResponse(ticket, ticket.getAssignmentFailureReason());
     }
 
+    /**
+     * The overload is retained for compatibility with existing callers.
+     * The persisted entity reason takes precedence when the argument is null.
+     */
     public TicketResponse toResponse(
             Ticket ticket,
-            AssignmentFailureReason failureReason) {
-
+            AssignmentFailureReason failureReason
+    ) {
         User creator = ticket.getCreatedBy();
         User agent = ticket.getAssignedAgent();
+
+        AssignmentFailureReason effectiveReason = failureReason != null
+                ? failureReason
+                : ticket.getAssignmentFailureReason();
 
         return new TicketResponse(
                 ticket.getId(),
@@ -37,7 +44,7 @@ public class TicketMapper {
                 ticket.getCreatedAt(),
                 ticket.getUpdatedAt(),
                 ticket.getResolution(),
-                failureReason
+                effectiveReason
         );
     }
 }

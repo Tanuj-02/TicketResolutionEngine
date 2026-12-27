@@ -1,13 +1,13 @@
 package com.runtimerangers.ticketresolutionengine.entity;
 
+import com.runtimerangers.ticketresolutionengine.enums.AssignmentFailureReason;
 import com.runtimerangers.ticketresolutionengine.enums.Priority;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import jakarta.persistence.*;
-
-import lombok.Getter;
-import lombok.Setter;
-import lombok.NoArgsConstructor;
 import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 
@@ -15,22 +15,10 @@ import java.time.LocalDateTime;
 @Table(
         name = "tickets",
         indexes = {
-                @Index(
-                        name = "idx_tickets_status_priority",
-                        columnList = "status, priority"
-                ),
-                @Index(
-                        name = "idx_tickets_category",
-                        columnList = "category_id"
-                ),
-                @Index(
-                        name = "idx_tickets_created_by",
-                        columnList = "created_by"
-                ),
-                @Index(
-                        name = "idx_tickets_assigned_agent",
-                        columnList = "assigned_agent_id"
-                )
+                @Index(name = "idx_tickets_status_priority", columnList = "status, priority"),
+                @Index(name = "idx_tickets_category", columnList = "category_id"),
+                @Index(name = "idx_tickets_created_by", columnList = "created_by"),
+                @Index(name = "idx_tickets_assigned_agent", columnList = "assigned_agent_id")
         }
 )
 @Getter
@@ -66,7 +54,12 @@ public class Ticket {
     @Column(name = "resolution", columnDefinition = "TEXT")
     private String resolution;
 
-    // Employee Who Created Ticket
+    // Stored when automatic routing cannot assign an available agent.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "assignment_failure_reason", length = 50)
+    private AssignmentFailureReason assignmentFailureReason;
+
+    // Employee who created the ticket.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "created_by", nullable = false, updatable = false)
     private User createdBy;
@@ -84,7 +77,6 @@ public class Ticket {
     @PrePersist
     protected void onCreate() {
         LocalDateTime now = LocalDateTime.now();
-
         createdAt = now;
         updatedAt = now;
     }
@@ -94,8 +86,13 @@ public class Ticket {
         updatedAt = LocalDateTime.now();
     }
 
-    public Ticket(String title, String description, TicketCategory category,
-                  Priority priority, User createdBy) {
+    public Ticket(
+            String title,
+            String description,
+            TicketCategory category,
+            Priority priority,
+            User createdBy
+    ) {
         this.title = title;
         this.description = description;
         this.category = category;

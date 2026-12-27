@@ -1,0 +1,68 @@
+package com.runtimerangers.ticketresolutionengine.service;
+
+import com.runtimerangers.ticketresolutionengine.entity.Ticket;
+import com.runtimerangers.ticketresolutionengine.entity.outbox.OutboxEvent;
+import com.runtimerangers.ticketresolutionengine.event.TicketCreated;
+import com.runtimerangers.ticketresolutionengine.repository.OutboxEventRepository;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+public class TicketOutboxService {
+
+    private final OutboxEventRepository repository;
+    private final ObjectMapper objectMapper;
+
+    @Value("${app.kafka.topics.ticket-created}")
+    private String topic;
+
+    public TicketOutboxService(
+            OutboxEventRepository repository,
+            ObjectMapper objectMapper
+    ) {
+        this.repository = repository;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveTicketCreatedEvent(Ticket ticket) {
+
+        UUID eventId = UUID.randomUUID();
+
+        TicketCreated event = new TicketCreated(
+                eventId,
+                ticket.getId(),
+                ticket.getCategory().getId(),
+                ticket.getPriority().name(),
+                Instant.now()
+        );
+
+        String payload;
+
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Unable to serialize ticket.created event",
+                    exception
+            );
+        }
+
+        OutboxEvent outboxEvent = new OutboxEvent(
+                eventId,
+                topic,
+                ticket.getId().toString(),
+                payload
+        );
+
+        repository.save(outboxEvent);
+    }
+}
