@@ -1,18 +1,22 @@
 package com.runtimerangers.routing.service;
 
 import com.runtimerangers.routing.client.TicketBackendClient;
+import com.runtimerangers.routing.dto.request.AgentCapacityRequest;
 import com.runtimerangers.routing.dto.request.AgentShiftsRequest;
 import com.runtimerangers.routing.dto.request.AgentSkillsRequest;
 import com.runtimerangers.routing.dto.request.ShiftWindowRequest;
+import com.runtimerangers.routing.dto.response.AgentCapacityResponse;
 import com.runtimerangers.routing.dto.response.AgentShiftsResponse;
 import com.runtimerangers.routing.dto.response.AgentSkillsResponse;
 import com.runtimerangers.routing.dto.response.ShiftWindowResponse;
 import com.runtimerangers.routing.dto.response.SkillResponse;
+import com.runtimerangers.routing.entity.AgentCapacity;
 import com.runtimerangers.routing.entity.AgentShift;
 import com.runtimerangers.routing.entity.AgentSkill;
 import com.runtimerangers.routing.entity.Skill;
 import com.runtimerangers.routing.exception.BadRequestException;
 import com.runtimerangers.routing.exception.ResourceNotFoundException;
+import com.runtimerangers.routing.repository.AgentCapacityRepository;
 import com.runtimerangers.routing.repository.AgentShiftRepository;
 import com.runtimerangers.routing.repository.AgentSkillRepository;
 import com.runtimerangers.routing.repository.SkillRepository;
@@ -31,6 +35,7 @@ public class AgentRoutingConfigService {
 
     private final AgentSkillRepository agentSkillRepository;
     private final AgentShiftRepository agentShiftRepository;
+    private final AgentCapacityRepository agentCapacityRepository;
     private final SkillRepository skillRepository;
     private final TicketBackendClient ticketBackendClient;
 
@@ -70,6 +75,27 @@ public class AgentRoutingConfigService {
         ticketBackendClient.verifyAgent(agentId);
         List<AgentShift> saved = persistShifts(agentId, request.shifts());
         return new AgentShiftsResponse(agentId, saved.stream().map(ShiftWindowResponse::from).toList());
+    }
+
+    @Transactional
+    public AgentCapacityResponse saveOrUpdateCapacity(Long agentId, AgentCapacityRequest request) {
+        ticketBackendClient.verifyAgent(agentId);
+        AgentCapacity saved = persistCapacity(agentId, request.maxActive());
+        return new AgentCapacityResponse(saved.getAgentId(), saved.getMaxActive());
+    }
+
+    protected AgentCapacity persistCapacity(Long agentId, Integer maxActive) {
+        if (maxActive == null || maxActive < 0) {
+            throw new BadRequestException("Agent capacity cannot be negative.");
+        }
+        AgentCapacity capacity = agentCapacityRepository.findById(agentId)
+                .orElseGet(() -> {
+                    AgentCapacity created = new AgentCapacity();
+                    created.setAgentId(agentId);
+                    return created;
+                });
+        capacity.setMaxActive(maxActive);
+        return agentCapacityRepository.save(capacity);
     }
 
     protected List<AgentShift> persistShifts(Long agentId, List<ShiftWindowRequest> shiftRequests) {

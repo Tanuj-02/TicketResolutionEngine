@@ -1,7 +1,9 @@
 package com.runtimerangers.routing.controller;
 
+import com.runtimerangers.routing.dto.request.AgentCapacityRequest;
 import com.runtimerangers.routing.dto.request.AgentShiftsRequest;
 import com.runtimerangers.routing.dto.request.AgentSkillsRequest;
+import com.runtimerangers.routing.dto.response.AgentCapacityResponse;
 import com.runtimerangers.routing.dto.response.AgentShiftsResponse;
 import com.runtimerangers.routing.dto.response.AgentSkillsResponse;
 import com.runtimerangers.routing.service.AgentRoutingConfigService;
@@ -51,5 +53,14 @@ public class AgentRoutingConfigController {
             @Valid @RequestBody AgentShiftsRequest request
     ) {
         return ResponseEntity.ok(agentRoutingConfigService.replaceAgentShifts(agentId, request));
+    }
+
+    @PutMapping("/{agentId}/capacity")
+    @Operation(summary = "Save or update active ticket capacity for an enabled agent (ADMIN)")
+    public ResponseEntity<AgentCapacityResponse> saveOrUpdateCapacity(
+            @PathVariable @Positive(message = "Agent ID must be positive") Long agentId,
+            @Valid @RequestBody AgentCapacityRequest request
+    ) {
+        return ResponseEntity.ok(agentRoutingConfigService.saveOrUpdateCapacity(agentId, request));
     }
 }
