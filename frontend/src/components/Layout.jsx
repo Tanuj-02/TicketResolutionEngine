@@ -55,6 +55,10 @@ export default function Layout() {
         name: 'Solved library',
         icon: 'book'
     }, {
+        to: '/admin/sla-escalations',
+        name: 'SLA Escalations',
+        icon: 'clock'
+    }, {
         to: '/admin/routing',
         name: 'Routing setup',
         icon: 'spark'
