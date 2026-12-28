@@ -27,7 +27,14 @@ public class DeadlineConsumer {
     public void created(String payload) {
         Created event = json.readValue(payload, Created.class);
         validate(event.eventId(), event.ticketId(), event.createdAt());
-        var policy = policies.findById(event.priority()).orElseThrow();
+        if (event.priority() == null || event.priority().isBlank()) {
+            throw new IllegalArgumentException("Ticket priority is required");
+        }
+
+        var policy = policies.findById(event.priority().toUpperCase(java.util.Locale.ROOT))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No SLA policy found for priority: " + event.priority()
+                ));
         var created = LocalDateTime.ofInstant(event.createdAt(), ZoneOffset.UTC);
         var due = created.plusMinutes(policy.getTargetMinutes());
         db.update("""
