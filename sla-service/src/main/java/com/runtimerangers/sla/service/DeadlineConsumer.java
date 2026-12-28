@@ -42,9 +42,18 @@ public class DeadlineConsumer {
                 ON DUPLICATE KEY UPDATE ticket_id=ticket_id
                 """, event.ticketId());
         db.update("""
-                UPDATE ticket_deadlines SET priority=?, created_at=?, warn_at=?, due_at=?
-                WHERE ticket_id=? AND created_at IS NULL
-                """, event.priority(), created, due.minusMinutes(policy.getWarningLeadMinutes()), due, event.ticketId());
+        UPDATE ticket_deadlines
+        SET priority=?, target_minutes=?, warning_lead_minutes=?,
+            created_at=?, warn_at=?, due_at=?
+        WHERE ticket_id=? AND created_at IS NULL
+        """,
+                event.priority(),
+                policy.getTargetMinutes(),
+                policy.getWarningLeadMinutes(),
+                created,
+                due.minusMinutes(policy.getWarningLeadMinutes()),
+                due,
+                event.ticketId());
     }
 
     @Transactional

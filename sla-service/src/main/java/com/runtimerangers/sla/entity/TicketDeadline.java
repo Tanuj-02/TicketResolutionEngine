@@ -13,6 +13,12 @@ public class TicketDeadline {
 
     private String priority;
 
+    @Column(name = "target_minutes")
+    private Integer targetMinutes;
+
+    @Column(name = "warning_lead_minutes")
+    private Integer warningLeadMinutes;
+
     @Column(columnDefinition = "datetime(6)")
     private Instant createdAt;
 
