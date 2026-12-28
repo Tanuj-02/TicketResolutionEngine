@@ -1,6 +1,7 @@
 
+-- MySQL 8 names the unnamed check in V1 after the table.
 ALTER TABLE sla_policies
-DROP CONSTRAINT CONSTRAINT_1;
+DROP CHECK sla_policies_chk_1;
 
 ALTER TABLE sla_policies
     ADD CONSTRAINT chk_sla_policy_values

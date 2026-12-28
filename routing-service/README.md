@@ -35,7 +35,7 @@ Start from the repository root. The service uses JDK 25, Maven, MySQL 8 and Kafk
 ## Team handoff
 
 - Sahil implements AgentSelection.select(TicketCreated). Return the input eventId and ticketId, the routing outcome, optional selected agent ID and decision time. Configuration exposes one required skill per category. Agent shifts use UTC instants with an inclusive start and exclusive end. Capacity zero means no available slots.
-- Ankit owns the admin configuration endpoints for skills, category mappings, agent skills, shifts and capacities. Surendra consumes them in the admin UI. Proposed paths under /api/routing are /skills, /categories/{categoryId}/skill and /agents/{agentId}/configuration. For the agent configuration, exchange skillIds, shifts (startsAt, endsAt) and maxActive. These HTTP endpoints are team implementation tasks.
+- Admin configuration endpoints for skills, category mappings, agent skills, shifts and capacities now exist under `/api/routing`. The routing setup UI is present, but its save actions still need to be connected to these endpoints. For agent configuration, exchange `skillIds`, shifts (`startsAt`, `endsAt`) and `maxActive`.
 - Naman supplies active workload from the ticket backend. Count ASSIGNED and IN_PROGRESS, including agents with zero tickets. Vinayak publishes creation events from the ticket outbox and applies decisions in the ticket backend, checking eligibility, remaining capacity and manual assignment before writing.
 - Every external ID is numeric. Routing tables reference local skills by foreign key, and tickets, categories and agents by external IDs.
 

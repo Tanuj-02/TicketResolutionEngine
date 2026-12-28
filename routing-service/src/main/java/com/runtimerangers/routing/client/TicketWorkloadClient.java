@@ -16,10 +16,9 @@ public class TicketWorkloadClient {
     private final RestClient restClient;
 
     public TicketWorkloadClient(
-            RestClient.Builder builder,
             @Value("${ticket-service.base-url}") String baseUrl
     ) {
-        this.restClient = builder.baseUrl(baseUrl).build();
+        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
     }
 
     public List<AgentWorkloadResponse> getWorkloads(
