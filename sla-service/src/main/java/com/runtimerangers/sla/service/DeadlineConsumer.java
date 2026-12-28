@@ -1,6 +1,7 @@
 package com.runtimerangers.sla.service;
 
 import com.runtimerangers.sla.event.TicketCreatedEvent;
+import com.runtimerangers.sla.event.TicketResolvedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
@@ -12,8 +13,6 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class DeadlineConsumer {
-
-    public record Resolved(UUID eventId, long ticketId, Instant resolvedAt) {}
 
     private final ObjectMapper json;
     private final SlaLifecycleService slaLifecycleService;
@@ -33,9 +32,9 @@ public class DeadlineConsumer {
             groupId = "${spring.kafka.consumer.group-id:sla-service-v1}"
     )
     public void resolved(String payload) {
-        Resolved event = json.readValue(payload, Resolved.class);
-        validateCommon(event.eventId(), event.ticketId(), event.resolvedAt());
-        slaLifecycleService.processProvisionalResolved(event.ticketId(), event.resolvedAt());
+        TicketResolvedEvent event = json.readValue(payload, TicketResolvedEvent.class);
+        validateResolved(event);
+        slaLifecycleService.processTicketResolved(event);
     }
 
     private void validateCreated(TicketCreatedEvent event) {
@@ -49,6 +48,13 @@ public class DeadlineConsumer {
         if (event.priority() == null || event.priority().isBlank()) {
             throw new IllegalArgumentException("Ticket priority is required");
         }
+    }
+
+    private void validateResolved(TicketResolvedEvent event) {
+        if (event == null) {
+            throw new IllegalArgumentException("ticket.resolved event is required");
+        }
+        validateCommon(event.eventId(), event.ticketId(), event.resolvedAt());
     }
 
     private void validateCommon(UUID id, long ticketId, Instant time) {

@@ -3,6 +3,7 @@ package com.runtimerangers.sla.service;
 import com.runtimerangers.sla.entity.SlaStatus;
 import com.runtimerangers.sla.entity.TicketDeadline;
 import com.runtimerangers.sla.event.TicketCreatedEvent;
+import com.runtimerangers.sla.event.TicketResolvedEvent;
 import com.runtimerangers.sla.repository.ProcessedSlaEventRepository;
 import com.runtimerangers.sla.repository.SlaPolicyRepository;
 import com.runtimerangers.sla.repository.TicketDeadlineRepository;
@@ -81,27 +82,69 @@ public class SlaLifecycleService {
             deadline.setWarnAt(warnAt);
             deadline.setDueAt(dueAt);
 
+            // Never reset an already-resolved ticket back to ON_TRACK
             if (deadline.getResolvedAt() != null) {
-                deadline.setSlaStatus(
-                        !deadline.getResolvedAt().isAfter(dueAt)
-                                ? SlaStatus.RESOLVED_ON_TIME
-                                : SlaStatus.RESOLVED_LATE
-                );
+                deadline.setSlaStatus(resolveStatus(deadline.getResolvedAt(), dueAt));
+                ticketDeadlines.save(deadline);
+                cleanupProvisionalAlerts(event.ticketId());
             } else {
                 deadline.setSlaStatus(SlaStatus.ON_TRACK);
+                ticketDeadlines.save(deadline);
             }
-
-            ticketDeadlines.save(deadline);
         }
     }
 
     @Transactional
-    public void processProvisionalResolved(long ticketId, Instant resolvedAt) {
-        LocalDateTime resolved = LocalDateTime.ofInstant(resolvedAt, ZoneOffset.UTC);
+    public void processTicketResolved(TicketResolvedEvent event) {
+        if (event == null
+                || event.eventId() == null
+                || event.ticketId() <= 0
+                || event.resolvedAt() == null) {
+            throw new IllegalArgumentException("Invalid ticket.resolved event payload");
+        }
+
+        String eventId = event.eventId().toString();
+        if (processedEvents.existsById(eventId)) {
+            return;
+        }
+
+        if (!claimEvent(eventId, "TICKET_RESOLVED", event.ticketId())) {
+            return;
+        }
+
         db.update("""
-                INSERT INTO ticket_deadlines(ticket_id,resolved_at,sla_status) VALUES (?,?,?)
-                ON DUPLICATE KEY UPDATE resolved_at=COALESCE(LEAST(resolved_at,?),?)
-                """, ticketId, resolved, SlaStatus.PENDING_CREATION.name(), resolved, resolved);
+                INSERT INTO ticket_deadlines(ticket_id, sla_status) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE ticket_id = ticket_id
+                """, event.ticketId(), SlaStatus.PENDING_CREATION.name());
+
+        TicketDeadline deadline = ticketDeadlines.findByIdForUpdate(event.ticketId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "SLA record missing after upsert for ticketId=" + event.ticketId()
+                ));
+
+        // Preserve original resolution timestamp if already resolved
+        if (deadline.getResolvedAt() == null) {
+            deadline.setResolvedAt(event.resolvedAt());
+
+            if (deadline.getDueAt() != null) {
+                deadline.setSlaStatus(resolveStatus(event.resolvedAt(), deadline.getDueAt()));
+                ticketDeadlines.save(deadline);
+                cleanupProvisionalAlerts(event.ticketId());
+            } else {
+                deadline.setSlaStatus(SlaStatus.PENDING_CREATION);
+                ticketDeadlines.save(deadline);
+            }
+        }
+    }
+
+    private SlaStatus resolveStatus(Instant resolvedAt, Instant dueAt) {
+        if (!resolvedAt.isAfter(dueAt)) {
+            return SlaStatus.RESOLVED_ON_TIME;
+        }
+        return SlaStatus.RESOLVED_LATE;
+    }
+
+    private void cleanupProvisionalAlerts(long ticketId) {
         db.update("""
                 DELETE a FROM sla_alerts a JOIN ticket_deadlines d ON d.ticket_id=a.ticket_id
                 WHERE a.ticket_id=? AND ((a.kind='BREACH' AND d.resolved_at<=d.due_at)

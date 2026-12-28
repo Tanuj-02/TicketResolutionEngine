@@ -1,6 +1,7 @@
 package com.runtimerangers.sla.service;
 
 import com.runtimerangers.sla.event.TicketCreatedEvent;
+import com.runtimerangers.sla.event.TicketResolvedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -68,6 +69,40 @@ class DeadlineConsumerTest {
                 """;
 
         assertThrows(IllegalArgumentException.class, () -> consumer.created(payload));
+        verifyNoInteractions(slaLifecycleService);
+    }
+
+    @Test
+    void resolved_deserializesValidTicketResolvedEventAndDelegates() {
+        String payload = """
+                {
+                  "eventId": "d3f6e718-50a0-49f5-9a75-3bc2dabc1234",
+                  "ticketId": 42,
+                  "resolvedAt": "2026-12-27T06:20:00Z"
+                }
+                """;
+
+        consumer.resolved(payload);
+
+        ArgumentCaptor<TicketResolvedEvent> captor = ArgumentCaptor.forClass(TicketResolvedEvent.class);
+        verify(slaLifecycleService).processTicketResolved(captor.capture());
+
+        TicketResolvedEvent event = captor.getValue();
+        assertEquals(UUID.fromString("d3f6e718-50a0-49f5-9a75-3bc2dabc1234"), event.eventId());
+        assertEquals(42L, event.ticketId());
+        assertEquals(Instant.parse("2026-12-27T06:20:00Z"), event.resolvedAt());
+    }
+
+    @Test
+    void resolved_rejectsMissingResolvedAt() {
+        String payload = """
+                {
+                  "eventId": "d3f6e718-50a0-49f5-9a75-3bc2dabc1234",
+                  "ticketId": 42
+                }
+                """;
+
+        assertThrows(IllegalArgumentException.class, () -> consumer.resolved(payload));
         verifyNoInteractions(slaLifecycleService);
     }
 }
