@@ -3,6 +3,7 @@ package com.runtimerangers.ticketresolutionengine.service;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.entity.outbox.OutboxEvent;
 import com.runtimerangers.ticketresolutionengine.event.TicketCreated;
+import com.runtimerangers.ticketresolutionengine.event.TicketResolved;
 import com.runtimerangers.ticketresolutionengine.repository.OutboxEventRepository;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,9 @@ public class TicketOutboxService {
 
     @Value("${app.kafka.topics.ticket-created}")
     private String topic;
+
+    @Value("${app.kafka.topics.ticket-resolved:ticket.resolved}")
+    private String resolvedTopic;
 
     public TicketOutboxService(
             OutboxEventRepository repository,
@@ -59,6 +63,39 @@ public class TicketOutboxService {
         OutboxEvent outboxEvent = new OutboxEvent(
                 eventId,
                 topic,
+                ticket.getId().toString(),
+                payload
+        );
+
+        repository.save(outboxEvent);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void saveTicketResolvedEvent(Ticket ticket, Instant resolvedAt) {
+        if (ticket == null || ticket.getId() == null || resolvedAt == null) {
+            throw new IllegalArgumentException("Ticket and resolvedAt are required for ticket.resolved outbox event");
+        }
+
+        UUID eventId = UUID.randomUUID();
+        TicketResolved event = new TicketResolved(
+                eventId,
+                ticket.getId(),
+                resolvedAt
+        );
+
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Unable to serialize ticket.resolved event",
+                    exception
+            );
+        }
+
+        OutboxEvent outboxEvent = new OutboxEvent(
+                eventId,
+                resolvedTopic,
                 ticket.getId().toString(),
                 payload
         );
