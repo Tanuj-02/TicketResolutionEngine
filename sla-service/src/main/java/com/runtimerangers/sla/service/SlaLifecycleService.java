@@ -146,9 +146,15 @@ public class SlaLifecycleService {
 
     private void cleanupProvisionalAlerts(long ticketId) {
         db.update("""
-                DELETE a FROM sla_alerts a JOIN ticket_deadlines d ON d.ticket_id=a.ticket_id
-                WHERE a.ticket_id=? AND ((a.kind='BREACH' AND d.resolved_at<=d.due_at)
-                OR (a.kind='WARNING' AND d.resolved_at<=d.warn_at))
+                DELETE FROM sla_alerts
+                WHERE ticket_id = ?
+                  AND EXISTS (
+                      SELECT 1
+                      FROM ticket_deadlines d
+                      WHERE d.ticket_id = sla_alerts.ticket_id
+                        AND ((sla_alerts.kind = 'BREACH' AND d.resolved_at <= d.due_at)
+                          OR (sla_alerts.kind = 'WARNING' AND d.resolved_at <= d.warn_at))
+                  )
                 """, ticketId);
     }
 
