@@ -75,9 +75,11 @@ Versions above describe the current source configuration. See the Maven POM and 
 
 ## Architecture
 
-The backend is a single Spring Boot application. The frontend is a separate Vite application; during local development, Vite proxies `/api` requests to port `8080`.
+The ticket backend is a Spring Boot application on port `8080`. The repository also contains separate incident (`8081`), routing (`8082`) and SLA (`8083`) services. The React frontend uses Vite proxy rules in local development.
 
 ![Application architecture](./architecture.excalidraw.png)
+
+This diagram shows the original ticket application. Routing and SLA are separate service projects.
 
 AI suggestions are returned in the API response. They are **not stored** in MySQL. The ticket's `resolution` field stores the agent's actual solution.
 
@@ -259,7 +261,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite, normally **http://localhost:5173**. Vite forwards `/api` to `http://localhost:8080`; no frontend API key is needed.
+Open the local URL printed by Vite, normally **http://localhost:5173**. Copy `frontend/.env.example` to `frontend/.env` if you need to change service addresses. The defaults send ticket calls to `8080`, incident calls to `8081`, routing calls to `8082` and SLA calls to `8083`. No frontend API key is needed.
 
 Useful frontend checks:
 
@@ -301,6 +303,31 @@ Further role changes use the admin API/UI; no further manual SQL is needed for t
 - As the assigned agent, start work, record the resolution, and close the ticket when appropriate.
 - Create another active ticket in the same category and open it to request a suggestion using the previous solution.
 
+### Local multi-service integration
+
+Start MySQL and a Kafka broker on `localhost:9092`. Create the `routing_flow` and `sla_flow` schemas using the instructions in the service READMEs. Give the routing and SLA services their own local `.env` files based on their `.env.example` files. Use the **same local `JWT_SECRET`** in the ticket, routing and SLA services. Keep the real passwords and secret out of Git.
+
+Start the ticket backend (`8080`), routing service (`8082`), SLA service (`8083`) and then Vite. The incident service (`8081`) is optional for the ticket-routing-SLA flow. Vite routes requests as follows:
+
+| Browser path | Local service |
+| --- | --- |
+| `/api/routing/**` | Routing, `8082` |
+| `/api/sla/**`, `/api/admin/sla-policies/**` | SLA, `8083` |
+| `/api/incidents/**`, `/api/application-services/**` | Incident, `8081` |
+| Other `/api/**` | Ticket backend, `8080` |
+
+The ticket backend saves a `ticket.created` outbox event with each new ticket and publishes it to Kafka. Both routing and SLA use the event fields `eventId`, `ticketId`, `categoryId`, `priority` and `createdAt`. Routing's `routing.decided` event contains `eventId`, `ticketId`, `outcome`, `selectedAgentId` and `decidedAt`; the ticket backend consumes it with a replay check. SLA uses the ticket priority to calculate a warning and due time.
+
+**Current integration limits:** Routing's listener stays disabled because `AgentSelection` has no implementation in `develop`. Leave `ROUTING_SELECTION_ENABLED=false` until that implementation is merged. The ticket backend does not yet publish `ticket.resolved`, so SLA cannot mark live tickets resolved from that event. The frontend calls `GET /api/sla/tickets/{ticketId}`, but that endpoint is not yet implemented. These gaps prevent a complete ticket-to-assignment-to-SLA demonstration today.
+
+The routing workload HTTP client currently forwards an incoming admin's JWT. A Kafka listener has no incoming HTTP request or user token, so the future `AgentSelection` implementation needs an explicit, limited service-to-service authentication contract before it can call the admin-only workload API. Ticket Service and Routing Service also hold separate capacity values; keep them consistent until the team agrees on one authoritative value.
+
+**Verified locally on 28 Dec:** a fictional user created a Network and VPN ticket through Vite. Its `ticket.created` outbox row reached `PUBLISHED`, and SLA stored the matching MEDIUM-priority deadline (480-minute target, 60-minute warning lead). Admin requests through Vite reached ticket, routing and SLA APIs; regular-user requests to routing skills and SLA policies returned `403`, and anonymous requests returned `401`. Auto-assignment and resolution delivery remain unverified because the implementations above are missing.
+
+For an assignment demo, configure category skills, agent skills and shifts first. Also ensure the ticket backend sees positive `maxCapacity` for the chosen agent; the current local dummy agents have `0`, so its final assignment guard would reject a selected routing decision. The routing capacity table currently has no configured agent rows in this local database.
+
+If an existing SLA database has a failed V2 Flyway record from the old check-constraint name, inspect the schema first, then repair only that failed migration record before restarting. The corrected V2 uses MySQL 8's `sla_policies_chk_1` name. A database that already applied the older V2 successfully may need a reviewed Flyway checksum repair after pulling this change; do not reset its data.
+
 ### Local demo autofill
 
 The login page fills the following credentials when a demo role is selected. The accounts must already exist in your local database; the buttons do not create them.
@@ -320,7 +347,7 @@ The local demo password is `Pass@123`. Register these accounts and set their rol
 | Missing environment placeholder | Load `.env` into the process or IDE before startup. |
 | Invalid Base64 or short JWT key | Regenerate `JWT_SECRET`; it must decode to at least 32 bytes. |
 | Database connection failure | Confirm MySQL is running, the database exists, and the host, port, username, and password match. |
-| Frontend requests fail | Confirm the backend is running on `8080` and use the Vite development server for its `/api` proxy. |
+| Frontend requests fail | Confirm the relevant service is running and check the targets in `frontend/.env` and the Vite proxy table above. |
 | AI returns unavailable | Check the Groq key, model access, connectivity, and the base URL including `/openai/v1`. |
 | No related solved tickets | Save a resolution on a resolved/closed ticket in the same category first. |
 | Demo login fails | Create the demo account locally and check its password and role. |
