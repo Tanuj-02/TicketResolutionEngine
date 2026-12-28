@@ -1,7 +1,13 @@
 # Ticket Resolution Engine frontend
 
 Run `npm ci` and `npm run dev` to start the frontend. The Vite dev server
-proxies `/api` to the backend on port 8080.
+proxies ticket APIs to port 8080, incident APIs to 8081, routing APIs to 8082
+and SLA APIs to 8083. Admin SLA policy requests also go to 8083.
+
+Copy `.env.example` to `.env` to customize `TICKET_PROXY_TARGET`,
+`INCIDENT_PROXY_TARGET`, `ROUTING_PROXY_TARGET` or `SLA_PROXY_TARGET`.
+The proxy reads these values when Vite starts, so restart Vite after edits.
+The `.env` file stays local; do not put secrets in frontend environment files.
 
 React Router DOM handles navigation. Redux Toolkit stores authentication and
 RTK Query caches API data, using the shared Axios instance. ThemeProvider uses
