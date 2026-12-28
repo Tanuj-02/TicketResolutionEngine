@@ -17,9 +17,19 @@ public class SecurityConfig {
         roles.setAuthorityPrefix("ROLE_");
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(roles);
-        return http.sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.requestMatchers("/api/sla/session").hasAnyRole("ADMIN","AGENT")
-                        .anyRequest().denyAll())
-                .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(converter))).build();
+        return http
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(s ->
+                        s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a
+                        .requestMatchers("/api/sla/session")
+                        .hasAnyRole("ADMIN", "AGENT")
+                        .requestMatchers("/api/admin/sla-policies/**")
+                        .hasRole("ADMIN")
+                        .anyRequest().denyAll()
+                )
+                .oauth2ResourceServer(o ->
+                        o.jwt(j -> j.jwtAuthenticationConverter(converter)))
+                .build();
     }
 }
