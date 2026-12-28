@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -44,5 +45,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByIdAndRoleForUpdate(
             @Param("id") Long id,
             @Param("role") Role role
+    );
+
+    List<User> findAllByRoleAndEnabledTrue(Role role);
+
+    List<User> findAllByIdInAndRoleAndEnabledTrue(
+            List<Long> ids,
+            Role role
     );
 }

@@ -1,4 +1,6 @@
 package com.runtimerangers.ticketresolutionengine.controller;
+import com.runtimerangers.ticketresolutionengine.dto.request.AgentWorkloadRequest;
+import com.runtimerangers.ticketresolutionengine.dto.response.AgentWorkloadResponse;
 import org.springframework.data.domain.Pageable;
 import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
@@ -15,6 +17,8 @@ import com.runtimerangers.ticketresolutionengine.service.AdminService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @Tag(name = "Administration")
 @SecurityRequirement(name = "bearerAuth")
@@ -65,5 +69,21 @@ public class AdminController {
         adminService.verifyAgent(agentId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/agents/workload")
+    @Operation(summary = "Get active ticket workload for all enabled agents (ADMIN)")
+    public ResponseEntity<List<AgentWorkloadResponse>> getAgentWorkload() {
+        return ResponseEntity.ok(adminService.getAgentWorkload());
+    }
+
+    @PostMapping("/agents/workload/lookup")
+    @Operation(summary = "Get active workload for specified enabled agent IDs (ADMIN)")
+    public ResponseEntity<List<AgentWorkloadResponse>> getAgentWorkloadByIds(
+            @Valid @RequestBody AgentWorkloadRequest request) {
+
+        return ResponseEntity.ok(
+                adminService.getAgentWorkloadByIds(request.agentIds())
+        );
     }
 }
