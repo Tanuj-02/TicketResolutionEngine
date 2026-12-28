@@ -199,3 +199,13 @@ export function deriveSlaState(sla, ticketStatus, nowMs = Date.now()) {
     breachAlert,
   };
 }
+
+export function formatOverdueMinutes(minutes) {
+  if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0) {
+    return '—';
+  }
+  if (minutes === 0) {
+    return '< 1m';
+  }
+  return formatDurationParts(minutes * 60000);
+}
