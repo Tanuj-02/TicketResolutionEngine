@@ -1,15 +1,21 @@
 package com.runtimerangers.sla.service;
 
+import com.runtimerangers.sla.entity.SlaStatus;
+import com.runtimerangers.sla.entity.TicketDeadline;
 import com.runtimerangers.sla.event.TicketCreatedEvent;
+import com.runtimerangers.sla.repository.ProcessedSlaEventRepository;
 import com.runtimerangers.sla.repository.SlaPolicyRepository;
+import com.runtimerangers.sla.repository.TicketDeadlineRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
 /**
@@ -21,6 +27,9 @@ public class SlaLifecycleService {
 
     private final JdbcTemplate db;
     private final SlaPolicyRepository policies;
+    private final TicketDeadlineRepository ticketDeadlines;
+    private final ProcessedSlaEventRepository processedEvents;
+    private final Clock clock;
 
     @Transactional
     public void processTicketCreated(TicketCreatedEvent event) {
@@ -34,47 +43,78 @@ public class SlaLifecycleService {
             throw new IllegalArgumentException("Invalid ticket.created event payload");
         }
 
+        String eventId = event.eventId().toString();
+        if (processedEvents.existsById(eventId)) {
+            return;
+        }
+
+        if (!claimEvent(eventId, "TICKET_CREATED", event.ticketId())) {
+            return;
+        }
+
         String normalizedPriority = event.priority().trim().toUpperCase(Locale.ROOT);
         var policy = policies.findById(normalizedPriority)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "No SLA policy found for priority: " + event.priority()
                 ));
 
-        LocalDateTime created = LocalDateTime.ofInstant(event.createdAt(), ZoneOffset.UTC);
-        LocalDateTime due = created.plusMinutes(policy.getTargetMinutes());
-        LocalDateTime warn = due.minusMinutes(policy.getWarningLeadMinutes());
-
         db.update("""
-                INSERT INTO ticket_deadlines(ticket_id) VALUES (?)
-                ON DUPLICATE KEY UPDATE ticket_id=ticket_id
-                """, event.ticketId());
+                INSERT INTO ticket_deadlines(ticket_id, sla_status) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE ticket_id = ticket_id
+                """, event.ticketId(), SlaStatus.ON_TRACK.name());
 
-        db.update("""
-                UPDATE ticket_deadlines
-                SET priority=?, target_minutes=?, warning_lead_minutes=?,
-                    created_at=?, warn_at=?, due_at=?
-                WHERE ticket_id=? AND created_at IS NULL
-                """,
-                normalizedPriority,
-                policy.getTargetMinutes(),
-                policy.getWarningLeadMinutes(),
-                created,
-                warn,
-                due,
-                event.ticketId());
+        TicketDeadline deadline = ticketDeadlines.findByIdForUpdate(event.ticketId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "SLA record missing after upsert for ticketId=" + event.ticketId()
+                ));
+
+        // Preserve original applied policy and deadlines if a duplicate creation event arrives
+        if (deadline.getCreatedAt() == null) {
+            Instant createdAt = event.createdAt();
+            Instant dueAt = createdAt.plus(policy.getTargetMinutes(), ChronoUnit.MINUTES);
+            Instant warnAt = dueAt.minus(policy.getWarningLeadMinutes(), ChronoUnit.MINUTES);
+
+            deadline.setPriority(normalizedPriority);
+            deadline.setTargetMinutes(policy.getTargetMinutes());
+            deadline.setWarningLeadMinutes(policy.getWarningLeadMinutes());
+            deadline.setCreatedAt(createdAt);
+            deadline.setWarnAt(warnAt);
+            deadline.setDueAt(dueAt);
+
+            if (deadline.getResolvedAt() != null) {
+                deadline.setSlaStatus(
+                        !deadline.getResolvedAt().isAfter(dueAt)
+                                ? SlaStatus.RESOLVED_ON_TIME
+                                : SlaStatus.RESOLVED_LATE
+                );
+            } else {
+                deadline.setSlaStatus(SlaStatus.ON_TRACK);
+            }
+
+            ticketDeadlines.save(deadline);
+        }
     }
 
     @Transactional
     public void processProvisionalResolved(long ticketId, Instant resolvedAt) {
         LocalDateTime resolved = LocalDateTime.ofInstant(resolvedAt, ZoneOffset.UTC);
         db.update("""
-                INSERT INTO ticket_deadlines(ticket_id,resolved_at) VALUES (?,?)
+                INSERT INTO ticket_deadlines(ticket_id,resolved_at,sla_status) VALUES (?,?,?)
                 ON DUPLICATE KEY UPDATE resolved_at=COALESCE(LEAST(resolved_at,?),?)
-                """, ticketId, resolved, resolved, resolved);
+                """, ticketId, resolved, SlaStatus.PENDING_CREATION.name(), resolved, resolved);
         db.update("""
                 DELETE a FROM sla_alerts a JOIN ticket_deadlines d ON d.ticket_id=a.ticket_id
                 WHERE a.ticket_id=? AND ((a.kind='BREACH' AND d.resolved_at<=d.due_at)
                 OR (a.kind='WARNING' AND d.resolved_at<=d.warn_at))
                 """, ticketId);
+    }
+
+    protected boolean claimEvent(String eventId, String eventType, long ticketId) {
+        LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        int inserted = db.update("""
+                INSERT IGNORE INTO sla_processed_events(event_id, event_type, ticket_id, processed_at)
+                VALUES (?, ?, ?, ?)
+                """, eventId, eventType, ticketId, now);
+        return inserted > 0;
     }
 }

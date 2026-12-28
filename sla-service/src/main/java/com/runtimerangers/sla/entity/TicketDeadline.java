@@ -2,10 +2,13 @@ package com.runtimerangers.sla.entity;
 
 import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.Setter;
+
 import java.time.Instant;
 
 @Entity
 @Getter
+@Setter
 @Table(name = "ticket_deadlines")
 public class TicketDeadline {
     @Id
@@ -30,4 +33,8 @@ public class TicketDeadline {
 
     @Column(columnDefinition = "datetime(6)")
     private Instant resolvedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sla_status", nullable = false, length = 32)
+    private SlaStatus slaStatus = SlaStatus.ON_TRACK;
 }
