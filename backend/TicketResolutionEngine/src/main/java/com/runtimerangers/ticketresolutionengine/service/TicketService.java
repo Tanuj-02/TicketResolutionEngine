@@ -44,8 +44,8 @@ public class TicketService {
     private final TicketCategoryRepository categoryRepository;
 
     private final TicketMapper ticketMapper;
+    private final TicketOutboxService ticketOutboxService;
 
-    private final AgentSelectionService agentSelectionService;
     // Constructor Injection
 
     public TicketService(
@@ -53,13 +53,14 @@ public class TicketService {
             UserRepository userRepository,
             TicketCategoryRepository categoryRepository,
             TicketMapper ticketMapper,
-            AgentSelectionService agentSelectionService) {
+            TicketOutboxService ticketOutboxService) {
 
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
         this.categoryRepository = categoryRepository;
         this.ticketMapper = ticketMapper;
-        this.agentSelectionService = agentSelectionService;
+//        this.agentSelectionService = agentSelectionService;
+        this.ticketOutboxService = ticketOutboxService;
     }
 
 
@@ -68,18 +69,24 @@ public class TicketService {
     @Transactional
     public TicketResponse createTicket(
             CreateTicketRequest request,
-            String currentUserEmail) {
+            String currentUserEmail
+    ) {
 
         User creator = getUserByEmail(currentUserEmail);
 
         if (creator.getRole() != Role.USER) {
-            throw new ForbiddenException("Only employees can create tickets");
+            throw new ForbiddenException(
+                    "Only employees can create tickets"
+            );
         }
 
         TicketCategory category = categoryRepository
                 .findById(request.categoryId())
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Category not found"));
+                        new ResourceNotFoundException(
+                                "Category not found"
+                        )
+                );
 
         Ticket ticket = new Ticket(
                 request.title(),
@@ -90,23 +97,15 @@ public class TicketService {
         );
 
         ticket.setTicketCode("IT-" + UUID.randomUUID());
-
         ticket.setStatus(TicketStatus.OPEN);
 
-        AgentSelectionResult selectionResult =
-                agentSelectionService.selectAgent(category.getRequiredSkill());
-
-        if (selectionResult.isSuccessful()) {
-            ticket.setAssignedAgent(selectionResult.selectedAgent());
-            ticket.setStatus(TicketStatus.ASSIGNED);
-        }
-
+        // Step 1: Save ticket
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        return ticketMapper.toResponse(
-                savedTicket,
-                selectionResult.failureReason()
-        );
+        // Step 2: Save event in the same transaction
+        ticketOutboxService.saveTicketCreatedEvent(savedTicket);
+
+        return ticketMapper.toResponse(savedTicket);
     }
 
 

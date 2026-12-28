@@ -55,6 +55,14 @@ export default function Layout() {
         name: 'Solved library',
         icon: 'book'
     }, {
+        to: '/admin/sla-escalations',
+        name: 'SLA Escalations',
+        icon: 'clock'
+    }, {
+        to: '/admin/routing',
+        name: 'Routing setup',
+        icon: 'spark'
+    }, {
         to: '/admin',
         name: 'Administration',
         icon: 'shield'
@@ -96,7 +104,7 @@ export default function Layout() {
             </div>
             <p className="nav-label">WORKSPACE</p>
             <nav aria-label="Main navigation">
-                {links.map(link => <NavLink key={link.to} to={link.to} onClick={() => setOpen(false)} className={({
+                {links.map(link => <NavLink key={link.to} to={link.to} end={link.to === '/admin'} onClick={() => setOpen(false)} className={({
                                                                                                                       isActive
                                                                                                                   }) => `nav-item ${isActive ? 'active' : ''}`}>
                     <Icon name={link.icon}/>

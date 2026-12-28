@@ -1,44 +1,65 @@
 package com.runtimerangers.ticketresolutionengine.service;
-import org.springframework.data.domain.Pageable;
-import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
-import org.springframework.data.domain.Page;
-import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
-import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
-import org.springframework.security.access.prepost.PreAuthorize;
-import com.runtimerangers.ticketresolutionengine.exception.*;
+
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
+import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.AgentWorkloadResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
 import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
+import com.runtimerangers.ticketresolutionengine.exception.BadRequestException;
+import com.runtimerangers.ticketresolutionengine.exception.ResourceNotFoundException;
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Set;
 
 @Service
 public class AdminService {
 
+    private final TicketRepository ticketRepository;
+    private final UserRepository userRepository;
+
+    public AdminService(
+            TicketRepository ticketRepository,
+            UserRepository userRepository
+    ) {
+        this.ticketRepository = ticketRepository;
+        this.userRepository = userRepository;
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
     public Page<UserSummaryResponse> getUsers(
-            String search, Role role, Boolean enabled, Pageable pageable) {
+            String search,
+            Role role,
+            Boolean enabled,
+            Pageable pageable
+    ) {
         return userRepository.searchUsers(search.trim(), role, enabled, pageable)
                 .map(user -> new UserSummaryResponse(
-                        user.getId(), user.getUsername(), user.getEmail(), user.getRole(), user.isEnabled()));
+                        user.getId(),
+                        user.getUsername(),
+                        user.getEmail(),
+                        user.getRole(),
+                        user.isEnabled()
+                ));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
     public void verifyAgent(Long agentId) {
-
-        User agent = userRepository
-                .findByIdAndRole(agentId, Role.AGENT)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Agent not found")
-                );
+        User agent = userRepository.findByIdAndRole(agentId, Role.AGENT)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
 
         if (!agent.isEnabled()) {
             throw new BadRequestException("Agent is disabled");
@@ -48,57 +69,44 @@ public class AdminService {
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public UserRoleResponse updateUserRole(
-            Long userId, UpdateUserRoleRequest request) {
+            Long userId,
+            UpdateUserRoleRequest request
+    ) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         user.setRole(request.role());
         userRepository.save(user);
+
         return new UserRoleResponse(
-                user.getId(), user.getUsername(), user.getEmail(), user.getRole());
+                user.getId(), user.getUsername(), user.getEmail(), user.getRole()
+        );
     }
 
-    private final TicketRepository ticketRepository;
-    private final UserRepository userRepository;
-
-    public AdminService(
-            TicketRepository ticketRepository,
-            UserRepository userRepository) {
-
-        this.ticketRepository = ticketRepository;
-        this.userRepository = userRepository;
-    }
-
-    // Assign ticket to agent
+    /**
+     * Manual assignment is serialized on the ticket row with automatic routing.
+     * If this operation obtains the lock first, a later routing decision will see
+     * assignedAgent != null and preserve this manual assignment.
+     */
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public AgentTicketResponse assignTicket(AssignmentRequest request) {
 
-        // Find ticket
-        Ticket ticket = ticketRepository.findById(request.getTicketId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"
-                ));
+        Ticket ticket = ticketRepository.findByIdForUpdate(request.getTicketId())
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
 
-        // Find agent and validate role
-        User agent = userRepository
-                .findByIdAndRole(request.getAssigneeId(), Role.AGENT)
-                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"
-                ));
+        User agent = userRepository.findByIdAndRoleForUpdate(request.getAssigneeId(), Role.AGENT)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
 
-        // Check whether agent is active
         if (!agent.isEnabled()) {
-            throw new BadRequestException("Agent is disabled"
-            );
+            throw new BadRequestException("Agent is disabled");
         }
 
-        // Assign agent to ticket
         ticket.setAssignedAgent(agent);
-
-        // Update ticket status
         ticket.setStatus(TicketStatus.ASSIGNED);
+        ticket.setAssignmentFailureReason(null);
 
-        // Save updated ticket
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        // Return response
         return new AgentTicketResponse(
                 savedTicket.getId(),
                 savedTicket.getTicketCode(),
@@ -110,5 +118,56 @@ public class AdminService {
                 savedTicket.getCreatedAt(),
                 savedTicket.getUpdatedAt()
         );
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public List<AgentWorkloadResponse> getAgentWorkload() {
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        return userRepository.findAllByRoleAndEnabledTrue(Role.AGENT)
+                .stream()
+                .map(agent -> new AgentWorkloadResponse(
+                        agent.getId(),
+                        agent.getUsername(),
+                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                                agent.getId(),
+                                activeStatuses
+                        )
+                ))
+                .toList();
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public List<AgentWorkloadResponse> getAgentWorkloadByIds(List<Long> agentIds) {
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        Set<Long> requestedIds = Set.copyOf(agentIds);
+
+        List<User> agents = userRepository.findAllByIdInAndRoleAndEnabledTrue(
+                agentIds,
+                Role.AGENT
+        );
+
+        return agents.stream()
+                .filter(agent -> requestedIds.contains(agent.getId()))
+                .map(agent -> new AgentWorkloadResponse(
+                        agent.getId(),
+                        agent.getUsername(),
+                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                                agent.getId(),
+                                activeStatuses
+                        )
+                ))
+                .toList();
     }
 }
