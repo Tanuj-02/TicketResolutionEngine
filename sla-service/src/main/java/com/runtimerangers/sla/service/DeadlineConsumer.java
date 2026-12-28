@@ -27,7 +27,14 @@ public class DeadlineConsumer {
     public void created(String payload) {
         Created event = json.readValue(payload, Created.class);
         validate(event.eventId(), event.ticketId(), event.createdAt());
-        var policy = policies.findById(event.priority()).orElseThrow();
+        if (event.priority() == null || event.priority().isBlank()) {
+            throw new IllegalArgumentException("Ticket priority is required");
+        }
+
+        var policy = policies.findById(event.priority().toUpperCase(java.util.Locale.ROOT))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No SLA policy found for priority: " + event.priority()
+                ));
         var created = LocalDateTime.ofInstant(event.createdAt(), ZoneOffset.UTC);
         var due = created.plusMinutes(policy.getTargetMinutes());
         db.update("""
@@ -35,9 +42,18 @@ public class DeadlineConsumer {
                 ON DUPLICATE KEY UPDATE ticket_id=ticket_id
                 """, event.ticketId());
         db.update("""
-                UPDATE ticket_deadlines SET priority=?, created_at=?, warn_at=?, due_at=?
-                WHERE ticket_id=? AND created_at IS NULL
-                """, event.priority(), created, due.minusMinutes(policy.getWarningLeadMinutes()), due, event.ticketId());
+        UPDATE ticket_deadlines
+        SET priority=?, target_minutes=?, warning_lead_minutes=?,
+            created_at=?, warn_at=?, due_at=?
+        WHERE ticket_id=? AND created_at IS NULL
+        """,
+                event.priority(),
+                policy.getTargetMinutes(),
+                policy.getWarningLeadMinutes(),
+                created,
+                due.minusMinutes(policy.getWarningLeadMinutes()),
+                due,
+                event.ticketId());
     }
 
     @Transactional

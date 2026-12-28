@@ -393,3 +393,53 @@ Errors use a simple JSON message, with a `fieldErrors` map for validation failur
 | Ankit | Exception Handling and Documentation |
 
 The contributor responsibilities above follow the team's supplied assignments. Setup instructions in this README currently cover local development only.
+
+## SLA Policy Demo and Boundary Verification
+
+### Temporary demo policy
+
+For local demonstrations, an administrator can configure a short HIGH-priority SLA policy using:
+
+`PUT /api/admin/sla-policies/HIGH`
+
+Request body:
+
+```json
+{
+  "targetMinutes": 2,
+  "warningLeadMinutes": 1
+}
+```
+
+This creates a 2-minute resolution target with a warning 1 minute before the deadline.
+
+After the demonstration, restore the original HIGH-priority policy:
+
+```json
+{
+  "targetMinutes": 120,
+  "warningLeadMinutes": 30
+}
+```
+
+Use an ADMIN bearer token for both requests. Apply demo policies only in a local development environment.
+
+### Applied policy snapshot
+
+When a ticket is first processed, the service stores its priority, target minutes, warning lead minutes, creation timestamp, warning timestamp and due timestamp. Later policy changes do not recalculate existing ticket deadlines.
+
+### Deadline boundary tests
+
+Run the automated tests:
+
+```powershell
+mvn test
+```
+
+The `DeadlineBoundaryTest` verifies:
+
+- A ticket is not breached exactly at its due time.
+- A ticket is breached after its due time.
+- Resolution exactly at the due time is considered on time.
+
+The tests verify the time-comparison rules; the database scanner queries are separate runtime behavior.

@@ -1,6 +1,7 @@
 package com.runtimerangers.sla.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -20,6 +21,12 @@ public class GlobalExceptionHandler {
         return error(400, ex.getMessage());
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
+        boolean notFound = ex.getMessage() != null && ex.getMessage().startsWith("No SLA policy found");
+        return error(notFound ? HttpStatus.NOT_FOUND.value() : HttpStatus.BAD_REQUEST.value(), ex.getMessage());
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         log.warn("Invalid request parameter '{}': {}", ex.getName(), ex.getMessage());
@@ -28,7 +35,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
-        return error(400, "Invalid request parameters.");
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(error -> error.getDefaultMessage())
+                .orElse("Invalid request parameters.");
+        return error(400, message);
     }
 
     @ExceptionHandler(AuthenticationException.class)

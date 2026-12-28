@@ -39,6 +39,7 @@ public class SecurityConfig {
                                         "You do not have permission to perform this action.")))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/sla/session").hasAnyRole("ADMIN", "AGENT")
+                        .requestMatchers("/api/admin/sla-policies/**").hasRole("ADMIN")
                         .requestMatchers("/api/sla/escalations", "/api/sla/escalations/**").hasRole("ADMIN")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(o -> o
