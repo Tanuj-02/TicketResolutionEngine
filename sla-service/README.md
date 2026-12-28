@@ -48,3 +48,14 @@ Sahil can build policy administration on sla_policies. Naman can extend the scan
 Packaged the service and started it against MySQL with a temporary native Kafka broker. Posted two sample creation events under a local demo policy (target 2 minutes, warning 1 minute before due), replayed the second creation, and published resolution events. Ticket 1798347494 resolved on time with zero alerts. Ticket 1798347495 entered its warning window, generated exactly one warning and one breach, and retained the breach after late resolution. These were sample Kafka events; the ticket backend outbox publisher and user-facing alert screens are separate integration tasks.
 
 Admin and agent demo users signed in through the local ticket backend via Vite. Each called GET /api/sla/session through the proxy and received HTTP 200 with the matching user ID and role.
+
+## Ticket SLA details API
+
+`GET /api/sla/tickets/{ticketId}`
+
+Returns the single-ticket SLA deadline, applied policy metadata, persisted alert history, and derived lifecycle state (all timestamps in UTC ISO-8601 format).
+
+- **Authorization:** Requires a valid bearer JWT. Permitted only for the ticket owner, the currently assigned agent, or an `ADMIN`. Access is verified against the Ticket Service (`GET /api/tickets/{ticketId}`, configured via `TICKET_BACKEND_BASE_URL`, default `http://localhost:8080`) and cross-checked with the authenticated JWT `userId` and `role` claims.
+- **Response fields:** `ticketId`, `priority`, `targetMinutes`, `warningLeadMinutes`, `createdAt`, `warnAt`, `dueAt`, `resolvedAt`, `status` (`PENDING_CREATION`, `ON_TRACK`, `DUE_SOON`, `BREACHED`, `RESOLVED_ON_TIME`, `RESOLVED_LATE`), `outcome` (`ON_TIME`, `LATE`, or `null`), and `alerts` (`[{ kind, triggeredAt }]`).
+- **State rules:** `resolvedAt <= dueAt` is `RESOLVED_ON_TIME` (`ON_TIME`); `resolvedAt > dueAt` is `RESOLVED_LATE` (`LATE`). For unresolved tickets with a `dueAt`, `now > dueAt` or a persisted `BREACH` alert yields `BREACHED`; `now >= warnAt` or a persisted `WARNING` alert yields `DUE_SOON`; otherwise `ON_TRACK`.
+- **Error responses:** `400` for invalid or non-positive `ticketId`, `401` for missing/invalid JWT, `403` for unauthorized user/agent, `404` for nonexistent ticket or missing SLA record, and `503` if the Ticket Service is unreachable.
