@@ -59,7 +59,7 @@ class DeadlineScannerIntegrationTest {
         assertEquals(1, countAlerts("WARNING"));
         assertEquals(2, countAlerts("BREACH"));
 
-        // Simulate another worker execution/restart.
+        // Repeated execution must not create duplicates.
         scanner.scan();
 
         assertEquals(1, countAlerts("WARNING"));
@@ -84,16 +84,20 @@ class DeadlineScannerIntegrationTest {
             );
         }
 
-        // First batch
+        // First worker instance processes the first batch.
         scanner.scan();
         assertEquals(100, countAlerts("WARNING"));
 
-        // Remaining record is recovered by the next run.
-        scanner.scan();
+        // Simulate worker recreation using persisted database records.
+        DeadlineScanner restartedScanner = new DeadlineScanner(jdbc);
+        restartedScanner.scan();
+
         assertEquals(101, countAlerts("WARNING"));
 
-        // Repeated execution must not create duplicates.
-        scanner.scan();
+        // Another execution must not create duplicate warnings.
+        DeadlineScanner anotherScanner = new DeadlineScanner(jdbc);
+        anotherScanner.scan();
+
         assertEquals(101, countAlerts("WARNING"));
     }
 
