@@ -101,6 +101,36 @@ class DeadlineScannerIntegrationTest {
         assertEquals(101, countAlerts("WARNING"));
     }
 
+    @Test
+    void scannerRecoversPendingBreachesInBatchesOfOneHundred() {
+        Instant now = Instant.now();
+
+        for (long id = 2000; id < 2101; id++) {
+            insertTicket(
+                    id,
+                    now.minusSeconds(120),
+                    now.minusSeconds(60),
+                    null
+            );
+        }
+
+        // First worker processes the first 100 breaches.
+        scanner.scan();
+        assertEquals(100, countAlerts("BREACH"));
+
+        // Recreated worker recovers the remaining breach.
+        DeadlineScanner restartedScanner = new DeadlineScanner(jdbc);
+        restartedScanner.scan();
+
+        assertEquals(101, countAlerts("BREACH"));
+
+        // Repeated execution must not duplicate breaches.
+        DeadlineScanner anotherScanner = new DeadlineScanner(jdbc);
+        anotherScanner.scan();
+
+        assertEquals(101, countAlerts("BREACH"));
+    }
+
     private void insertTicket(
             long ticketId,
             Instant warnAt,
