@@ -11,6 +11,10 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -131,6 +135,75 @@ class DeadlineScannerIntegrationTest {
         assertEquals(101, countAlerts("BREACH"));
     }
 
+    @Test
+    void concurrentScannerExecutionsDoNotCreateDuplicateAlerts()
+            throws Exception {
+
+        Instant now = Instant.now();
+
+        // Create 50 tickets in the warning window.
+        for (long id = 3000; id < 3050; id++) {
+            insertTicket(
+                    id,
+                    now.minusSeconds(60),
+                    now.plusSeconds(600),
+                    null
+            );
+        }
+
+        // Create 50 overdue tickets.
+        for (long id = 4000; id < 4050; id++) {
+            insertTicket(
+                    id,
+                    now.minusSeconds(120),
+                    now.minusSeconds(60),
+                    null
+            );
+        }
+
+        int workers = 2;
+
+        ExecutorService executor = Executors.newFixedThreadPool(workers);
+        CountDownLatch ready = new CountDownLatch(workers);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<?> first = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                scanner.scan();
+                return null;
+            });
+
+            Future<?> second = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                scanner.scan();
+                return null;
+            });
+
+            // Wait until both workers are ready.
+            ready.await();
+
+            // Start both scanner executions together.
+            start.countDown();
+
+            first.get();
+            second.get();
+
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // Every eligible ticket must have exactly one alert.
+        assertEquals(50, countAlerts("WARNING"));
+        assertEquals(50, countAlerts("BREACH"));
+
+        // No duplicate warning or breach rows per ticket.
+        assertEquals(0, countDuplicateAlerts("WARNING"));
+        assertEquals(0, countDuplicateAlerts("BREACH"));
+    }
+
     private void insertTicket(
             long ticketId,
             Instant warnAt,
@@ -170,6 +243,23 @@ class DeadlineScannerIntegrationTest {
                 """,
                 Integer.class,
                 ticketId,
+                kind
+        );
+    }
+
+    private int countDuplicateAlerts(String kind) {
+        return jdbc.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM (
+                    SELECT ticket_id
+                    FROM sla_alerts
+                    WHERE kind = ?
+                    GROUP BY ticket_id
+                    HAVING COUNT(*) > 1
+                ) duplicates
+                """,
+                Integer.class,
                 kind
         );
     }
