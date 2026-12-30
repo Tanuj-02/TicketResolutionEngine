@@ -26,17 +26,23 @@ Start from the repository root. The service uses JDK 25, Maven, MySQL 8 and Kafk
    ```powershell
    Set-Location routing-service
    Copy-Item .env.example .env
-   # Set ROUTING_DB_PASSWORD in .env before starting.
+   # Set ROUTING_DB_PASSWORD and ROUTING_SERVICE_TOKEN in .env before starting.
    mvn spring-boot:run
    ```
 
-   Flyway applies V1 and Hibernate validates the schema. Spring Kafka declares the two local topics with one partition and one replica. The listener stays off during foundation setup. Once an AgentSelection bean is available, set ROUTING_SELECTION_ENABLED=true in the process environment and restart. Enabling it without the bean fails startup.
+   Flyway applies V1 and Hibernate validates the schema. Spring Kafka declares the two local topics with one partition and one replica. The listener is off by default. Set `ROUTING_SELECTION_ENABLED=true` in `.env` to enable the included selection service.
+
+4. Put the same randomly generated, at least 32-character `ROUTING_SERVICE_TOKEN` in both `routing-service/.env` and `backend/TicketResolutionEngine/.env`. Start the ticket backend from `backend/TicketResolutionEngine` before routing. Keep both `.env` files private. The routing worker sends the token in `X-Routing-Service-Token` to `POST /api/internal/routing/agents/workload` with `{"agentIds":[7,8]}` (up to 100 IDs per request; larger sets are split into batches). The backend returns active ticket counts for enabled agents. That token grants access only to this internal lookup; admin APIs still require an admin JWT. A missing or wrong token returns 401. The client uses a 2-second connection timeout and a 5-second read timeout.
+
+   For a local demo, start MySQL and Kafka, then start ticket backend, routing and SLA services. Configure an active category skill mapping, an agent with the matching skill, an active shift and free capacity. The ticket backend currently also checks `users.max_capacity` when applying a routing decision. Set that value to the same positive capacity for the demo agent; existing local dummy agents may have `max_capacity=0`. For example, in the local ticket database, `UPDATE users SET max_capacity=3 WHERE id=7 AND role='AGENT';` matches a routing capacity of 3 for agent 7. The team still needs one authoritative capacity contract before deployment.
+
+   Create a ticket in that category. Verify its status becomes `ASSIGNED`, `routing_attempts` contains a `SELECTED` decision, and `processed_routing_events` contains `AUTO_ASSIGNED_<agentId>`. Read the deadline and `dueAt` with `GET /api/sla/tickets/{ticketId}` and an authorized JWT. This complete path was verified locally with a dummy VPN ticket on 30 Dec; the selection code is on this feature branch and is not yet in develop.
 
 ## Team handoff
 
-- Sahil implements AgentSelection.select(TicketCreated). Return the input eventId and ticketId, the routing outcome, optional selected agent ID and decision time. Configuration exposes one required skill per category. Agent shifts use UTC instants with an inclusive start and exclusive end. Capacity zero means no available slots.
+- Sahil's `AgentSelection.select(TicketCreated)` implementation is integrated here with his original commits preserved. It returns the input eventId and ticketId, the routing outcome, optional selected agent ID and decision time. Configuration exposes one required skill per category. Agent shifts use UTC instants with an inclusive start and exclusive end. Capacity zero means no available slots.
 - Admin configuration endpoints for skills, category mappings, agent skills, shifts and capacities now exist under `/api/routing`. The routing setup UI is present, but its save actions still need to be connected to these endpoints. For agent configuration, exchange `skillIds`, shifts (`startsAt`, `endsAt`) and `maxActive`.
-- Naman supplies active workload from the ticket backend. Count ASSIGNED and IN_PROGRESS, including agents with zero tickets. Vinayak publishes creation events from the ticket outbox and applies decisions in the ticket backend, checking eligibility, remaining capacity and manual assignment before writing.
+- The ticket backend supplies active workload for requested, enabled agent IDs. Count ASSIGNED and IN_PROGRESS, including agents with zero tickets. Vinayak publishes creation events from the ticket outbox and applies decisions in the ticket backend, checking eligibility, remaining capacity and manual assignment before writing. Sahil's selection implementation should call `AgentWorkloadService.getAgentWorkloads()`; it no longer needs an admin login or forwarded user token.
 - Every external ID is numeric. Routing tables reference local skills by foreign key, and tickets, categories and agents by external IDs.
 
 ## Kafka contract
