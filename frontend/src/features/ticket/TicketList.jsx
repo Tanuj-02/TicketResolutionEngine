@@ -1,17 +1,52 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useTicketsQuery, useAgentSlaQueueQuery } from '../../app/api';
 import { PageTitle, Badge, Alert, Loading, Empty } from '../../components/UI';
 import { dateLabel } from '../../components/format';
 import Icon from '../../components/Icon';
-import { formatLocalDateTime, parseUtcInstant } from '../sla/slaHelpers';
+import {
+  deriveSlaState,
+  formatLocalDateTime,
+  formatRemainingDuration,
+  parseUtcInstant,
+  sortAgentTicketsBySla
+} from '../sla/slaHelpers';
+
+const SLA_BADGE_STYLES = {
+  BREACHED: { icon: 'shield', className: 'bg-red-50 text-red-800 border-red-200' },
+  DUE_SOON: { icon: 'clock', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  ON_TRACK: { icon: 'check', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  RESOLVED: { icon: 'check', className: 'bg-slate-100 text-slate-800 border-slate-200' },
+  UNAVAILABLE: { icon: 'clock', className: 'bg-slate-50 text-slate-700 border-slate-200' },
+};
+
+function SlaQueueBadge({ slaState }) {
+  const style = SLA_BADGE_STYLES[slaState.key] || SLA_BADGE_STYLES.UNAVAILABLE;
+  const text = slaState.key === 'RESOLVED'
+    ? (slaState.outcome === 'LATE' ? 'Resolved late' : slaState.outcome === 'ON_TIME' ? 'Resolved on time' : 'Resolved')
+    : slaState.label;
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${style.className}`}>
+      <Icon name={style.icon} size={13} />
+      {text}
+    </span>
+  );
+}
+
 export default function TicketList() {
   const role = useSelector(state => state.auth.user.role);
   const isAgent = role === 'AGENT';
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isAgent) return undefined;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [isAgent]);
   const {
     data,
     isLoading,
@@ -43,7 +78,13 @@ export default function TicketList() {
   }, [slaQueue]);
   const tickets = useMemo(() => (Array.isArray(data) ? data : data?.content || []), [data]);
   const total = Array.isArray(data) ? data.length : data?.totalElements || 0;
-  const filtered = tickets.filter(ticket => (status === 'ALL' || ticket.status === status) && `${ticket.title} ${ticket.ticketCode}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = useMemo(() => {
+    const matches = tickets.filter(ticket => (status === 'ALL' || ticket.status === status) && `${ticket.title} ${ticket.ticketCode}`.toLowerCase().includes(search.toLowerCase()));
+    if (!isAgent || isSlaLoading || slaError) {
+      return matches;
+    }
+    return sortAgentTicketsBySla(matches, slaByTicketId, nowMs);
+  }, [tickets, status, search, isAgent, isSlaLoading, slaError, slaByTicketId, nowMs]);
   function refreshAll() {
     refetch();
     if (isAgent) refetchSla();
@@ -92,6 +133,7 @@ export default function TicketList() {
             <tr>
               <th>Ticket</th>
               <th>Status</th>
+              {isAgent && <th>SLA</th>}
               {isAgent && <th>SLA Due</th>}
               {role !== 'AGENT' && <th>Priority</th>}
               <th>Created</th>
@@ -123,9 +165,28 @@ export default function TicketList() {
               <td>
                 <Badge value={ticket.status} />
               </td>
-              {isAgent && <td className="date-cell">
-                {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : parseUtcInstant(slaByTicketId.get(ticket.id)?.dueAt) !== null ? formatLocalDateTime(slaByTicketId.get(ticket.id).dueAt) : 'Pending'}
-              </td>}
+              {isAgent && (() => {
+                const sla = slaByTicketId.get(ticket.id) || null;
+                const slaState = deriveSlaState(sla, ticket.status, nowMs);
+                const hasDueAt = parseUtcInstant(sla?.dueAt) !== null;
+                return (
+                  <>
+                    <td>
+                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : <SlaQueueBadge slaState={slaState} />}
+                    </td>
+                    <td className="date-cell">
+                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : hasDueAt ? (
+                        <div>
+                          <div>{formatLocalDateTime(sla.dueAt)}</div>
+                          {slaState.isCountdownActive && (
+                            <small className="block text-xs muted">{formatRemainingDuration(sla.dueAt, nowMs)}</small>
+                          )}
+                        </div>
+                      ) : 'Pending'}
+                    </td>
+                  </>
+                );
+              })()}
               {role !== 'AGENT' && <td>
                 <span className={`priority priority-${ticket.priority?.toLowerCase()}`}>
                   <i />
@@ -147,7 +208,7 @@ export default function TicketList() {
       <div className="table-footer">
         <span>
           {refreshing ? 'Updating…' : `${filtered.length} shown · ${total} total`}
-          {role !== 'AGENT' && <small>Search and status filters apply to this page.</small>}
+          {isAgent ? <small>Sorted by SLA urgency (breached, due soon, on track, pending, resolved).</small> : <small>Search and status filters apply to this page.</small>}
         </span>
         {role !== 'AGENT' && <div className="pagination">
           <button className="button button-secondary button-small" disabled={page === 0 || isFetching} onClick={() => setPage(page - 1)}>Previous</button>
