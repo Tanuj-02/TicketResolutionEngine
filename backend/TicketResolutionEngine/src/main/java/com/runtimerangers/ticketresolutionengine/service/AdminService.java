@@ -142,7 +142,7 @@ public class AdminService {
                 .toList();
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ROUTING_SERVICE')")
     @Transactional(readOnly = true)
     public List<AgentWorkloadResponse> getAgentWorkloadByIds(List<Long> agentIds) {
 
