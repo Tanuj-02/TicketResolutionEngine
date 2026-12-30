@@ -55,7 +55,7 @@ public class AgentSelectionService {
         if (skilledAgents.isEmpty()) {
             return new AgentSelectionResult(
                     null,
-                    AssignmentFailureReason.NO_AGENT_ON_SHIFT
+                    AssignmentFailureReason.NO_SKILL_MATCH
             );
         }
 
