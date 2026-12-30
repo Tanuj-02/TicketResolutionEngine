@@ -12,6 +12,8 @@ public interface AgentSkillRepository extends JpaRepository<AgentSkill, Long> {
 
     List<AgentSkill> findByAgentId(Long agentId);
 
+    List<AgentSkill> findBySkillId(Long skillId);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM AgentSkill a WHERE a.agentId = :agentId")
     void deleteAllByAgentId(@Param("agentId") Long agentId);
