@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -20,9 +21,7 @@ public class AgentWorkloadService {
     private final AgentCapacityRepository capacityRepository;
     private final TicketWorkloadClient ticketWorkloadClient;
 
-    public List<AgentCapacityWorkloadResponse> getAgentWorkloads(
-            String authorization
-    ) {
+    public List<AgentCapacityWorkloadResponse> getAgentWorkloads() {
         List<AgentCapacity> capacities = capacityRepository.findAll();
 
         if (capacities.isEmpty()) {
@@ -33,8 +32,11 @@ public class AgentWorkloadService {
                 .map(AgentCapacity::getAgentId)
                 .toList();
 
-        List<AgentWorkloadResponse> workloads =
-                ticketWorkloadClient.getWorkloads(agentIds, authorization);
+        List<AgentWorkloadResponse> workloads = new ArrayList<>();
+        for (int start = 0; start < agentIds.size(); start += 100) {
+            workloads.addAll(ticketWorkloadClient.getWorkloads(
+                    agentIds.subList(start, Math.min(start + 100, agentIds.size()))));
+        }
 
         Map<Long, AgentWorkloadResponse> workloadByAgentId = workloads.stream()
                 .collect(Collectors.toMap(
