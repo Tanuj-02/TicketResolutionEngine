@@ -26,6 +26,31 @@ vi.mock('../../../app/api', async (importOriginal) => {
       isFetching: false,
       error: null,
     }),
+    useRoutingSkillsQuery: () => ({
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useCategorySkillMappingsQuery: () => ({
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useSaveCategorySkillMutation: () => [vi.fn(), { isLoading: false }],
+    useAgentRoutingConfigurationQuery: () => ({
+      currentData: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useSaveAgentSkillsMutation: () => [vi.fn(), { isLoading: false }],
+    useSaveAgentShiftsMutation: () => [vi.fn(), { isLoading: false }],
+    useSaveAgentCapacityMutation: () => [vi.fn(), { isLoading: false }],
   };
 });
 
