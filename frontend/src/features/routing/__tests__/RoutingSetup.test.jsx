@@ -41,6 +41,14 @@ vi.mock('../../../app/api', async (importOriginal) => {
       refetch: vi.fn(),
     }),
     useSaveCategorySkillMutation: () => [vi.fn(), { isLoading: false }],
+    useAgentRoutingConfigurationQuery: () => ({
+      currentData: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useSaveAgentSkillsMutation: () => [vi.fn(), { isLoading: false }],
   };
 });
 

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
+  useAgentRoutingConfigurationQuery,
   useCategorySkillMappingsQuery,
   useRoutingSkillsQuery,
+  useSaveAgentSkillsMutation,
   useSaveCategorySkillMutation,
 } from '../../app/api';
 import { PageTitle } from '../../components/UI';
@@ -11,6 +13,7 @@ import AgentShiftCapacityForm from './AgentShiftCapacityForm';
 
 export default function RoutingSetup() {
   const [selectedAgent, setSelectedAgent] = useState(null);
+  const selectedAgentId = selectedAgent?.id;
 
   const {
     data: skills = [],
@@ -26,16 +29,39 @@ export default function RoutingSetup() {
     refetch: refetchMappings,
   } = useCategorySkillMappingsQuery();
 
+  const {
+    currentData: agentConfig,
+    isLoading: isLoadingAgentConfig,
+    isFetching: isFetchingAgentConfig,
+    error: agentConfigError,
+    refetch: refetchAgentConfig,
+  } = useAgentRoutingConfigurationQuery(selectedAgentId, {
+    skip: !selectedAgentId,
+  });
+
   const [saveCategorySkill, { isLoading: isSavingMapping }] = useSaveCategorySkillMutation();
+  const [saveAgentSkills, { isLoading: isSavingAgentSkills }] = useSaveAgentSkillsMutation();
 
   function handleRetryCategoryRoutingData() {
     if (skillsError) refetchSkills();
     if (mappingsError) refetchMappings();
   }
 
+  function handleRetryAgentConfig() {
+    if (skillsError) refetchSkills();
+    if (agentConfigError) refetchAgentConfig();
+  }
+
   async function handleSaveCategoryMapping({ categoryId, skillId }) {
     return saveCategorySkill({ categoryId, skillId }).unwrap();
   }
+
+  async function handleSaveAgentSkills({ agentId, skillIds }) {
+    return saveAgentSkills({ agentId, skillIds }).unwrap();
+  }
+
+  const isAgentConfigPending = Boolean(selectedAgentId)
+    && (isLoadingAgentConfig || (isFetchingAgentConfig && !agentConfig));
 
   return (
     <>
@@ -46,9 +72,9 @@ export default function RoutingSetup() {
       />
 
       <div className="info-note mb-6" role="status">
-        <strong>Partial backend wiring:</strong> Category skill mappings are connected to{' '}
-        <code>/api/routing</code> on port 8082. Agent skills, shifts, and capacity forms remain
-        staged for the next steps.
+        <strong>Partial backend wiring:</strong> Category skill mappings and agent skill
+        assignments are connected to <code>/api/routing</code> on port 8082. Shift and capacity
+        configuration forms remain staged for the next steps.
       </div>
 
       <div className="flex flex-col gap-6">
@@ -68,6 +94,12 @@ export default function RoutingSetup() {
             selectedAgent={selectedAgent}
             onSelectAgent={setSelectedAgent}
             skills={skills}
+            initialSkillIds={agentConfig?.skillIds || []}
+            isLoadingConfig={isLoadingSkills || isAgentConfigPending}
+            configError={agentConfigError || (selectedAgentId ? skillsError : null)}
+            onRetryConfig={handleRetryAgentConfig}
+            onSaveSkills={handleSaveAgentSkills}
+            isSaving={isSavingAgentSkills}
           />
 
           <AgentShiftCapacityForm selectedAgent={selectedAgent} />
