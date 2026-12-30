@@ -135,7 +135,7 @@ export const api = createApi({
           status
         }
       }),
-      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }]
+      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }, { type: 'Sla', id: 'AGENT_QUEUE' }]
     }),
     resolveTicket: builder.mutation({
       query: ({
@@ -148,7 +148,7 @@ export const api = createApi({
           resolution
         }
       }),
-      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }]
+      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }, { type: 'Sla', id: 'AGENT_QUEUE' }]
     }),
     updateRole: builder.mutation({
       query: ({
@@ -247,6 +247,14 @@ export const api = createApi({
         url: `/api/sla/tickets/${ticketId}`
       }),
       providesTags: (_result, _error, ticketId) => [{ type: 'Sla', id: ticketId }]
+    }),
+
+    // Authenticated agent's bulk SLA queue (served by sla-service on port 8083)
+    agentSlaQueue: builder.query({
+      query: () => ({
+        url: '/api/sla/agents/me/tickets'
+      }),
+      providesTags: [{ type: 'Sla', id: 'AGENT_QUEUE' }]
     }),
 
     // Admin SLA escalation queue (served by sla-service on port 8083)
@@ -375,6 +383,8 @@ export const {
   useAddInvestigationNoteMutation,
   useResolveIncidentMutation,
   useTicketSlaQuery,
+  useAgentSlaQueueQuery,
+  useSlaEscalationsQuery
   useSlaEscalationsQuery,
   useRoutingSkillsQuery,
   useCreateRoutingSkillMutation,

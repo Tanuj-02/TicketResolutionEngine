@@ -1,0 +1,152 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import authReducer from '../../auth/authSlice';
+import { api } from '../../../app/api';
+import TicketList from '../TicketList';
+
+const mockTicketsRefetch = vi.fn();
+const mockSlaRefetch = vi.fn();
+let mockTicketsState = {};
+let mockSlaState = {};
+const mockUseAgentSlaQueueQuery = vi.fn();
+
+vi.mock('../../../app/api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useTicketsQuery: () => mockTicketsState,
+    useAgentSlaQueueQuery: (...args) => {
+      mockUseAgentSlaQueueQuery(...args);
+      return mockSlaState;
+    },
+  };
+});
+
+function renderTicketList(role = 'AGENT') {
+  const store = configureStore({
+    reducer: {
+      auth: authReducer,
+      [api.reducerPath]: api.reducer,
+    },
+    middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(api.middleware),
+    preloadedState: {
+      auth: {
+        isAuthenticated: true,
+        token: 'test-token',
+        user: { userId: 7, username: 'arjun_rao', email: 'a@x.com', role },
+        sessionMessage: '',
+      },
+    },
+  });
+
+  return render(
+    <Provider store={store}>
+      <MemoryRouter>
+        <TicketList />
+      </MemoryRouter>
+    </Provider>
+  );
+}
+
+describe('TicketList agent SLA queue integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTicketsState = {
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: mockTicketsRefetch,
+    };
+    mockSlaState = {
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: mockSlaRefetch,
+    };
+  });
+
+  it('renders SLA badges and sorts agent queue by urgency (breached, due soon, on track, pending, resolved)', () => {
+    mockTicketsState.data = [
+      { id: 1, ticketCode: 'IT-1', title: 'Resolved on time', status: 'RESOLVED', createdAt: '2026-12-30T08:00:00Z' },
+      { id: 2, ticketCode: 'IT-2', title: 'On track issue', status: 'IN_PROGRESS', createdAt: '2026-12-30T09:00:00Z' },
+      { id: 3, ticketCode: 'IT-3', title: 'Missing SLA issue', status: 'ASSIGNED', createdAt: '2026-12-30T09:30:00Z' },
+      { id: 4, ticketCode: 'IT-4', title: 'Breached issue', status: 'IN_PROGRESS', createdAt: '2026-12-30T07:00:00Z' },
+      { id: 5, ticketCode: 'IT-5', title: 'Due soon issue', status: 'IN_PROGRESS', createdAt: '2026-12-30T08:30:00Z' },
+      { id: 6, ticketCode: 'IT-6', title: 'Resolved late issue', status: 'RESOLVED', createdAt: '2026-12-30T06:00:00Z' },
+    ];
+    mockSlaState.data = [
+      { ticketId: 1, dueAt: '2099-12-30T11:00:00Z', resolvedAt: '2099-12-30T11:00:00Z', status: 'RESOLVED_ON_TIME', outcome: 'ON_TIME' },
+      { ticketId: 2, warnAt: '2099-12-30T14:00:00Z', dueAt: '2099-12-30T15:00:00Z', status: 'ON_TRACK' },
+      { ticketId: 4, warnAt: '2020-12-30T11:00:00Z', dueAt: '2020-12-30T11:30:00Z', status: 'BREACHED', alerts: [{ kind: 'BREACH', triggeredAt: '2020-12-30T11:30:00Z' }] },
+      { ticketId: 5, warnAt: '2020-12-30T11:50:00Z', dueAt: '2099-12-30T12:20:00Z', status: 'DUE_SOON', alerts: [{ kind: 'WARNING', triggeredAt: '2020-12-30T11:50:00Z' }] },
+      { ticketId: 6, dueAt: '2020-12-30T10:00:00Z', resolvedAt: '2020-12-30T10:20:00Z', status: 'RESOLVED_LATE', outcome: 'LATE' },
+    ];
+
+    renderTicketList('AGENT');
+
+    const rows = screen.getAllByRole('row').slice(1);
+    const titles = rows.map(row => within(row).getAllByRole('cell')[0].textContent);
+
+    expect(titles[0]).toContain('Breached issue');
+    expect(titles[1]).toContain('Due soon issue');
+    expect(titles[2]).toContain('On track issue');
+    expect(titles[3]).toContain('Missing SLA issue');
+    expect(titles[4]).toContain('Resolved late issue');
+    expect(titles[5]).toContain('Resolved on time');
+
+    const slaBadges = rows.map(row => within(row).getAllByRole('cell')[2].textContent.trim());
+    expect(slaBadges).toEqual([
+      'Breached',
+      'Due soon',
+      'On track',
+      'SLA pending',
+      'Resolved late',
+      'Resolved on time',
+    ]);
+  });
+
+  it('shows empty state when agent has no assigned tickets', () => {
+    renderTicketList('AGENT');
+    expect(screen.getByText('No tickets yet.')).toBeInTheDocument();
+  });
+
+  it('keeps tickets visible and provides retry when live SLA request fails', async () => {
+    const user = userEvent.setup();
+    mockTicketsState.data = [
+      { id: 4, ticketCode: 'IT-4', title: 'VPN outage', status: 'IN_PROGRESS', createdAt: '2026-12-30T07:00:00Z' },
+    ];
+    mockSlaState.error = { status: 503, data: { message: 'SLA unavailable' } };
+
+    renderTicketList('AGENT');
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load live SLA data');
+    expect(screen.getByText('VPN outage')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry SLA' }));
+    expect(mockSlaRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips bulk SLA query and omits SLA columns for USER and ADMIN roles', () => {
+    mockTicketsState.data = {
+      content: [{ id: 1, ticketCode: 'IT-1', title: 'Printer issue', status: 'OPEN', priority: 'LOW', createdAt: '2026-12-30T09:00:00Z' }],
+      totalElements: 1,
+      totalPages: 1,
+      last: true,
+    };
+
+    const { unmount } = renderTicketList('USER');
+    expect(mockUseAgentSlaQueueQuery).toHaveBeenCalledWith(undefined, { skip: true });
+    expect(screen.queryByRole('columnheader', { name: 'SLA' })).not.toBeInTheDocument();
+    unmount();
+
+    renderTicketList('ADMIN');
+    expect(mockUseAgentSlaQueueQuery).toHaveBeenCalledWith(undefined, { skip: true });
+    expect(screen.queryByRole('columnheader', { name: 'SLA' })).not.toBeInTheDocument();
+  });
+});

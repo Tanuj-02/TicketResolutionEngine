@@ -1,15 +1,52 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { useTicketsQuery } from '../../app/api';
+import { useTicketsQuery, useAgentSlaQueueQuery } from '../../app/api';
 import { PageTitle, Badge, Alert, Loading, Empty } from '../../components/UI';
 import { dateLabel } from '../../components/format';
 import Icon from '../../components/Icon';
+import {
+  deriveSlaState,
+  formatLocalDateTime,
+  formatRemainingDuration,
+  parseUtcInstant,
+  sortAgentTicketsBySla
+} from '../sla/slaHelpers';
+
+const SLA_BADGE_STYLES = {
+  BREACHED: { icon: 'shield', className: 'bg-red-50 text-red-800 border-red-200' },
+  DUE_SOON: { icon: 'clock', className: 'bg-amber-50 text-amber-800 border-amber-200' },
+  ON_TRACK: { icon: 'check', className: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  RESOLVED: { icon: 'check', className: 'bg-slate-100 text-slate-800 border-slate-200' },
+  UNAVAILABLE: { icon: 'clock', className: 'bg-slate-50 text-slate-700 border-slate-200' },
+};
+
+function SlaQueueBadge({ slaState }) {
+  const style = SLA_BADGE_STYLES[slaState.key] || SLA_BADGE_STYLES.UNAVAILABLE;
+  const text = slaState.key === 'RESOLVED'
+    ? (slaState.outcome === 'LATE' ? 'Resolved late' : slaState.outcome === 'ON_TIME' ? 'Resolved on time' : 'Resolved')
+    : slaState.label;
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${style.className}`}>
+      <Icon name={style.icon} size={13} />
+      {text}
+    </span>
+  );
+}
+
 export default function TicketList() {
   const role = useSelector(state => state.auth.user.role);
+  const isAgent = role === 'AGENT';
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!isAgent) return undefined;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [isAgent]);
   const {
     data,
     isLoading,
@@ -20,9 +57,39 @@ export default function TicketList() {
     role,
     page
   });
-  const tickets = Array.isArray(data) ? data : data?.content || [];
+  const {
+    data: slaQueue = [],
+    isLoading: isSlaLoading,
+    isFetching: isSlaFetching,
+    error: slaError,
+    refetch: refetchSla
+  } = useAgentSlaQueueQuery(undefined, {
+    skip: !isAgent
+  });
+  const slaByTicketId = useMemo(() => {
+    const map = new Map();
+    if (!Array.isArray(slaQueue)) return map;
+    for (const item of slaQueue) {
+      if (item?.ticketId != null) {
+        map.set(item.ticketId, item);
+      }
+    }
+    return map;
+  }, [slaQueue]);
+  const tickets = useMemo(() => (Array.isArray(data) ? data : data?.content || []), [data]);
   const total = Array.isArray(data) ? data.length : data?.totalElements || 0;
-  const filtered = tickets.filter(ticket => (status === 'ALL' || ticket.status === status) && `${ticket.title} ${ticket.ticketCode}`.toLowerCase().includes(search.toLowerCase()));
+  const filtered = useMemo(() => {
+    const matches = tickets.filter(ticket => (status === 'ALL' || ticket.status === status) && `${ticket.title} ${ticket.ticketCode}`.toLowerCase().includes(search.toLowerCase()));
+    if (!isAgent || isSlaLoading || slaError) {
+      return matches;
+    }
+    return sortAgentTicketsBySla(matches, slaByTicketId, nowMs);
+  }, [tickets, status, search, isAgent, isSlaLoading, slaError, slaByTicketId, nowMs]);
+  function refreshAll() {
+    refetch();
+    if (isAgent) refetchSla();
+  }
+  const refreshing = isFetching || (isAgent && isSlaFetching);
   return <>
     <PageTitle eyebrow="EVERY ISSUE, A PATH FORWARD" title={role === 'AGENT' ? 'Assigned tickets' : 'Tickets'} description={role === 'ADMIN' ? 'A shared view of what needs attention.' : role === 'AGENT' ? 'Your queue. Your next opportunity to help.' : 'Follow your requests from the first report to the final fix.'} action={role === 'USER' && <Link to="/tickets/new" className="button button-primary"><Icon name="plus" />New ticket</Link>} />
     <div className="panel">
@@ -46,18 +113,28 @@ export default function TicketList() {
               {value.replaceAll('_', ' ')}
             </option>)}
           </select>
-          <button className="icon-button" aria-label="Refresh tickets" disabled={isFetching} onClick={refetch}>
+          <button className="icon-button" aria-label="Refresh tickets" disabled={refreshing} onClick={refreshAll}>
             <Icon name="refresh" />
           </button>
         </div>
       </div>
       <Alert error={error} />
+      {isAgent && slaError && (
+        <div className="alert flex flex-wrap items-center justify-between gap-3 mx-6 mb-4" role="alert">
+          <span>Unable to load live SLA data. Assigned tickets are still available below.</span>
+          <button type="button" className="button button-secondary button-small" disabled={isSlaFetching} onClick={refetchSla}>
+            {isSlaFetching ? 'Retrying…' : 'Retry SLA'}
+          </button>
+        </div>
+      )}
       {isLoading ? <Loading /> : filtered.length === 0 ? <Empty title={search || status !== 'ALL' ? 'No matches on this page.' : 'No tickets yet.'} text={search || status !== 'ALL' ? 'Try another search, status, or page.' : 'A clear description is the first step toward a fix.'} action={role === 'USER' && <Link to="/tickets/new" className="button button-primary mt-4">Create a ticket</Link>} /> : <div className="table-scroll">
         <table className="ticket-table">
           <thead>
             <tr>
               <th>Ticket</th>
               <th>Status</th>
+              {isAgent && <th>SLA</th>}
+              {isAgent && <th>SLA Due</th>}
               {role !== 'AGENT' && <th>Priority</th>}
               <th>Created</th>
               <th>
@@ -88,6 +165,28 @@ export default function TicketList() {
               <td>
                 <Badge value={ticket.status} />
               </td>
+              {isAgent && (() => {
+                const sla = slaByTicketId.get(ticket.id) || null;
+                const slaState = deriveSlaState(sla, ticket.status, nowMs);
+                const hasDueAt = parseUtcInstant(sla?.dueAt) !== null;
+                return (
+                  <>
+                    <td>
+                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : <SlaQueueBadge slaState={slaState} />}
+                    </td>
+                    <td className="date-cell">
+                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : hasDueAt ? (
+                        <div>
+                          <div>{formatLocalDateTime(sla.dueAt)}</div>
+                          {slaState.isCountdownActive && (
+                            <small className="block text-xs muted">{formatRemainingDuration(sla.dueAt, nowMs)}</small>
+                          )}
+                        </div>
+                      ) : 'Pending'}
+                    </td>
+                  </>
+                );
+              })()}
               {role !== 'AGENT' && <td>
                 <span className={`priority priority-${ticket.priority?.toLowerCase()}`}>
                   <i />
@@ -108,8 +207,8 @@ export default function TicketList() {
       </div>}
       <div className="table-footer">
         <span>
-          {isFetching ? 'Updating…' : `${filtered.length} shown · ${total} total`}
-          {role !== 'AGENT' && <small>Search and status filters apply to this page.</small>}
+          {refreshing ? 'Updating…' : `${filtered.length} shown · ${total} total`}
+          {isAgent ? <small>Sorted by SLA urgency (breached, due soon, on track, pending, resolved).</small> : <small>Search and status filters apply to this page.</small>}
         </span>
         {role !== 'AGENT' && <div className="pagination">
           <button className="button button-secondary button-small" disabled={page === 0 || isFetching} onClick={() => setPage(page - 1)}>Previous</button>

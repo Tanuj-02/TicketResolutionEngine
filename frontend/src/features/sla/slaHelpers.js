@@ -209,3 +209,59 @@ export function formatOverdueMinutes(minutes) {
   }
   return formatDurationParts(minutes * 60000);
 }
+
+const SLA_QUEUE_GROUP_RANK = {
+  BREACHED: 0,
+  DUE_SOON: 1,
+  ON_TRACK: 2,
+  UNAVAILABLE: 3,
+  RESOLVED: 4,
+};
+
+function resolvedOutcomeRank(outcome) {
+  if (outcome === 'LATE') return 0;
+  if (outcome === 'ON_TIME') return 1;
+  return 2;
+}
+
+/**
+ * Returns a new deterministically sorted array for the agent queue:
+ * 1. Breached (unresolved) — earliest dueAt first
+ * 2. Due soon (unresolved) — earliest dueAt first
+ * 3. On track (unresolved) — earliest dueAt first
+ * 4. Pending / unavailable SLA (unresolved) — ticket id asc
+ * 5. Resolved/closed — late before on-time, most recently resolved first
+ *
+ * Does not mutate the input array or Redux/RTK Query state.
+ */
+export function sortAgentTicketsBySla(tickets, slaByTicketId, nowMs = Date.now()) {
+  if (!Array.isArray(tickets)) return [];
+  const lookup = slaByTicketId instanceof Map ? slaByTicketId : new Map();
+
+  return tickets
+    .map(ticket => {
+      const sla = lookup.get(ticket.id) || null;
+      const state = deriveSlaState(sla, ticket.status, nowMs);
+      return { ticket, sla, state };
+    })
+    .sort((a, b) => {
+      const rankDiff = (SLA_QUEUE_GROUP_RANK[a.state.key] ?? 3) - (SLA_QUEUE_GROUP_RANK[b.state.key] ?? 3);
+      if (rankDiff !== 0) return rankDiff;
+
+      if (a.state.key === 'RESOLVED') {
+        const outcomeDiff = resolvedOutcomeRank(a.state.outcome) - resolvedOutcomeRank(b.state.outcome);
+        if (outcomeDiff !== 0) return outcomeDiff;
+
+        const aResolved = parseUtcInstant(a.sla?.resolvedAt) ?? -Infinity;
+        const bResolved = parseUtcInstant(b.sla?.resolvedAt) ?? -Infinity;
+        if (bResolved !== aResolved) return bResolved - aResolved;
+      } else {
+        const aDue = parseUtcInstant(a.sla?.dueAt) ?? Infinity;
+        const bDue = parseUtcInstant(b.sla?.dueAt) ?? Infinity;
+        if (aDue !== bDue) return aDue - bDue;
+      }
+
+      return (a.ticket.id ?? 0) - (b.ticket.id ?? 0);
+    })
+    .map(entry => entry.ticket);
+}
