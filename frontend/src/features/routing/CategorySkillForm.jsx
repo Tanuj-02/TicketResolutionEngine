@@ -39,6 +39,14 @@ export default function CategorySkillForm({
     return map;
   }, [mappings]);
 
+  const mappingDetailsByCategoryId = useMemo(() => {
+    const map = new Map();
+    for (const mapping of mappings) {
+      map.set(String(mapping.categoryId), mapping);
+    }
+    return map;
+  }, [mappings]);
+
   const skillById = useMemo(() => {
     const map = new Map();
     for (const skill of skills) {
@@ -220,8 +228,10 @@ export default function CategorySkillForm({
             <h3>Existing categories &amp; mappings</h3>
             <div className="category-grid mt-3">
               {categories.map(category => {
+                const mapping = mappingDetailsByCategoryId.get(String(category.id));
                 const mappedSkillId = mappingByCategoryId.get(String(category.id));
                 const mappedSkill = mappedSkillId ? skillById.get(mappedSkillId) : null;
+                const mappedSkillName = mappedSkill?.name || mapping?.skillName;
                 return (
                   <article key={category.id}>
                     <Icon name="book" size={20} />
@@ -230,8 +240,8 @@ export default function CategorySkillForm({
                       <p>
                         {!isApiAvailable
                           ? 'Skill mapping pending routing API'
-                          : mappedSkill
-                            ? `Required skill: ${mappedSkill.name}`
+                          : mappedSkillName
+                            ? `Required skill: ${mappedSkillName}${mapping?.skillActive === false ? ' (inactive)' : ''}`
                             : 'Unmapped'}
                       </p>
                       <small>Category #{category.id}</small>

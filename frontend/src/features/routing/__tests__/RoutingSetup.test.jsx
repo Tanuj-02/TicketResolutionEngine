@@ -26,6 +26,21 @@ vi.mock('../../../app/api', async (importOriginal) => {
       isFetching: false,
       error: null,
     }),
+    useRoutingSkillsQuery: () => ({
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useCategorySkillMappingsQuery: () => ({
+      data: [],
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useSaveCategorySkillMutation: () => [vi.fn(), { isLoading: false }],
   };
 });
 
