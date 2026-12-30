@@ -49,6 +49,7 @@ vi.mock('../../../app/api', async (importOriginal) => {
       refetch: vi.fn(),
     }),
     useSaveAgentSkillsMutation: () => [vi.fn(), { isLoading: false }],
+    useSaveAgentShiftsMutation: () => [vi.fn(), { isLoading: false }],
   };
 });
 

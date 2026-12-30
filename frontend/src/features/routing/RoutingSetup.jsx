@@ -3,6 +3,7 @@ import {
   useAgentRoutingConfigurationQuery,
   useCategorySkillMappingsQuery,
   useRoutingSkillsQuery,
+  useSaveAgentShiftsMutation,
   useSaveAgentSkillsMutation,
   useSaveCategorySkillMutation,
 } from '../../app/api';
@@ -41,6 +42,7 @@ export default function RoutingSetup() {
 
   const [saveCategorySkill, { isLoading: isSavingMapping }] = useSaveCategorySkillMutation();
   const [saveAgentSkills, { isLoading: isSavingAgentSkills }] = useSaveAgentSkillsMutation();
+  const [saveAgentShifts, { isLoading: isSavingAgentShifts }] = useSaveAgentShiftsMutation();
 
   function handleRetryCategoryRoutingData() {
     if (skillsError) refetchSkills();
@@ -60,6 +62,10 @@ export default function RoutingSetup() {
     return saveAgentSkills({ agentId, skillIds }).unwrap();
   }
 
+  async function handleSaveAgentShifts({ agentId, shifts }) {
+    return saveAgentShifts({ agentId, shifts }).unwrap();
+  }
+
   const isAgentConfigPending = Boolean(selectedAgentId)
     && (isLoadingAgentConfig || (isFetchingAgentConfig && !agentConfig));
 
@@ -72,9 +78,9 @@ export default function RoutingSetup() {
       />
 
       <div className="info-note mb-6" role="status">
-        <strong>Partial backend wiring:</strong> Category skill mappings and agent skill
-        assignments are connected to <code>/api/routing</code> on port 8082. Shift and capacity
-        configuration forms remain staged for the next steps.
+        <strong>Partial backend wiring:</strong> Category mappings, agent skills, and agent shift
+        windows are connected to <code>/api/routing</code> on port 8082. Capacity saving remains
+        staged for the next step.
       </div>
 
       <div className="flex flex-col gap-6">
@@ -102,7 +108,16 @@ export default function RoutingSetup() {
             isSaving={isSavingAgentSkills}
           />
 
-          <AgentShiftCapacityForm selectedAgent={selectedAgent} />
+          <AgentShiftCapacityForm
+            selectedAgent={selectedAgent}
+            initialShifts={agentConfig?.shifts || []}
+            initialMaxActive={agentConfig?.maxActive ?? null}
+            isLoadingConfig={isAgentConfigPending}
+            configError={agentConfigError}
+            onRetryConfig={refetchAgentConfig}
+            onSaveShifts={handleSaveAgentShifts}
+            isSavingShifts={isSavingAgentShifts}
+          />
         </div>
       </div>
     </>
