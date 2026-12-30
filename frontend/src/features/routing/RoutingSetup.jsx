@@ -3,6 +3,7 @@ import {
   useAgentRoutingConfigurationQuery,
   useCategorySkillMappingsQuery,
   useRoutingSkillsQuery,
+  useSaveAgentCapacityMutation,
   useSaveAgentShiftsMutation,
   useSaveAgentSkillsMutation,
   useSaveCategorySkillMutation,
@@ -43,6 +44,7 @@ export default function RoutingSetup() {
   const [saveCategorySkill, { isLoading: isSavingMapping }] = useSaveCategorySkillMutation();
   const [saveAgentSkills, { isLoading: isSavingAgentSkills }] = useSaveAgentSkillsMutation();
   const [saveAgentShifts, { isLoading: isSavingAgentShifts }] = useSaveAgentShiftsMutation();
+  const [saveAgentCapacity, { isLoading: isSavingAgentCapacity }] = useSaveAgentCapacityMutation();
 
   function handleRetryCategoryRoutingData() {
     if (skillsError) refetchSkills();
@@ -66,6 +68,10 @@ export default function RoutingSetup() {
     return saveAgentShifts({ agentId, shifts }).unwrap();
   }
 
+  async function handleSaveAgentCapacity({ agentId, maxActive }) {
+    return saveAgentCapacity({ agentId, maxActive }).unwrap();
+  }
+
   const isAgentConfigPending = Boolean(selectedAgentId)
     && (isLoadingAgentConfig || (isFetchingAgentConfig && !agentConfig));
 
@@ -76,12 +82,6 @@ export default function RoutingSetup() {
         title="Routing setup"
         description="Configure category skill requirements, agent skills, shift windows, and active-ticket capacities."
       />
-
-      <div className="info-note mb-6" role="status">
-        <strong>Partial backend wiring:</strong> Category mappings, agent skills, and agent shift
-        windows are connected to <code>/api/routing</code> on port 8082. Capacity saving remains
-        staged for the next step.
-      </div>
 
       <div className="flex flex-col gap-6">
         <CategorySkillForm
@@ -117,6 +117,8 @@ export default function RoutingSetup() {
             onRetryConfig={refetchAgentConfig}
             onSaveShifts={handleSaveAgentShifts}
             isSavingShifts={isSavingAgentShifts}
+            onSaveCapacity={handleSaveAgentCapacity}
+            isSavingCapacity={isSavingAgentCapacity}
           />
         </div>
       </div>
