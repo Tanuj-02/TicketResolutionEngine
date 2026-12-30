@@ -14,13 +14,20 @@ function AgentSkillEditor({
   selectedAgent,
   skills,
   initialSkillIds,
+  initialSignature,
   isApiAvailable,
   onSaveSkills,
   isSaving,
 }) {
   const [selectedSkillIds, setSelectedSkillIds] = useState(() => normalizeSkillIds(initialSkillIds));
+  const [syncedSignature, setSyncedSignature] = useState(initialSignature);
   const [saveError, setSaveError] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
+
+  if (initialSignature !== syncedSignature) {
+    setSyncedSignature(initialSignature);
+    setSelectedSkillIds(normalizeSkillIds(initialSkillIds));
+  }
 
   function toggleSkill(skillId) {
     const numericId = Number(skillId);
@@ -117,7 +124,8 @@ export default function AgentSkillForm({
 }) {
   const isApiAvailable = typeof onSaveSkills === 'function';
   const normalizedInitial = normalizeSkillIds(initialSkillIds);
-  const editorKey = `${selectedAgent?.id || 'none'}:${[...normalizedInitial].sort((a, b) => a - b).join(',')}`;
+  const initialSignature = [...normalizedInitial].sort((a, b) => a - b).join(',');
+  const editorKey = String(selectedAgent?.id || 'none');
 
   return (
     <section className="panel p-6" aria-labelledby="routing-agent-skills-heading">
@@ -171,6 +179,7 @@ export default function AgentSkillForm({
           selectedAgent={selectedAgent}
           skills={skills}
           initialSkillIds={normalizedInitial}
+          initialSignature={initialSignature}
           isApiAvailable={isApiAvailable}
           onSaveSkills={onSaveSkills}
           isSaving={isSaving}

@@ -30,6 +30,8 @@ function AgentShiftCapacityEditor({
   selectedAgent,
   initialShifts,
   initialMaxActive,
+  shiftSignature,
+  capacitySignature,
   onSaveShifts,
   isSavingShifts,
   onSaveCapacity,
@@ -48,9 +50,25 @@ function AgentShiftCapacityEditor({
   const [maxActive, setMaxActive] = useState(() => (
     initialMaxActive === null || initialMaxActive === undefined ? '' : String(initialMaxActive)
   ));
-
+  const [syncedShiftSig, setSyncedShiftSig] = useState(shiftSignature);
+  const [syncedCapacitySig, setSyncedCapacitySig] = useState(capacitySignature);
   const [maxActiveError, setMaxActiveError] = useState('');
   const [shiftErrors, setShiftErrors] = useState([]);
+
+  if (shiftSignature !== syncedShiftSig) {
+    setSyncedShiftSig(shiftSignature);
+    setShifts(initialShifts.map(shift => createShiftRow(shift.startsAt, shift.endsAt)));
+    setShiftErrors([]);
+  }
+
+  if (capacitySignature !== syncedCapacitySig) {
+    setSyncedCapacitySig(capacitySignature);
+    setMaxActive(
+      initialMaxActive === null || initialMaxActive === undefined ? '' : String(initialMaxActive)
+    );
+    setMaxActiveError('');
+  }
+
   const [saveError, setSaveError] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [shiftSaveError, setShiftSaveError] = useState(null);
@@ -352,7 +370,8 @@ export default function AgentShiftCapacityForm({
   const shiftSignature = initialShifts
     .map(shift => `${shift.startsAt || ''}-${shift.endsAt || ''}`)
     .join('|');
-  const editorKey = `${selectedAgent?.id || 'none'}:${initialMaxActive ?? ''}:${shiftSignature}`;
+  const capacitySignature = String(initialMaxActive ?? '');
+  const editorKey = String(selectedAgent?.id || 'none');
 
   return (
     <section className="panel p-6" aria-labelledby="routing-shift-capacity-heading">
@@ -396,6 +415,8 @@ export default function AgentShiftCapacityForm({
           selectedAgent={selectedAgent}
           initialShifts={initialShifts}
           initialMaxActive={initialMaxActive}
+          shiftSignature={shiftSignature}
+          capacitySignature={capacitySignature}
           onSaveShifts={onSaveShifts}
           isSavingShifts={isSavingShifts}
           onSaveCapacity={onSaveCapacity}
