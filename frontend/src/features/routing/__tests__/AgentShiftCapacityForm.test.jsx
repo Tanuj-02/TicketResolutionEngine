@@ -153,4 +153,56 @@ describe('AgentShiftCapacityForm', () => {
 
     expect(screen.getByRole('button', { name: 'Saving configuration…' })).toBeDisabled();
   });
+
+  it('saves shifts and capacity independently when split handlers are provided', async () => {
+    const user = userEvent.setup();
+    const onSaveShifts = vi.fn().mockResolvedValue({});
+    const onSaveCapacity = vi.fn().mockResolvedValue({});
+
+    render(
+      <AgentShiftCapacityForm
+        selectedAgent={SAMPLE_AGENT}
+        initialShifts={[{ startsAt: '2026-12-30T09:00:00Z', endsAt: '2026-12-30T17:00:00Z' }]}
+        initialMaxActive={3}
+        onSaveShifts={onSaveShifts}
+        onSaveCapacity={onSaveCapacity}
+      />
+    );
+
+    await user.clear(screen.getByLabelText('Maximum active tickets'));
+    await user.type(screen.getByLabelText('Maximum active tickets'), '0');
+    await user.click(screen.getByRole('button', { name: 'Save capacity' }));
+
+    await waitFor(() => {
+      expect(onSaveCapacity).toHaveBeenCalledWith({ agentId: 17, maxActive: 0 });
+    });
+    expect(screen.getByText('Saved capacity for arjun rao.')).toBeInTheDocument();
+    expect(onSaveShifts).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Save shifts' }));
+    await waitFor(() => {
+      expect(onSaveShifts).toHaveBeenCalledWith({
+        agentId: 17,
+        shifts: [{ startsAt: '2026-12-30T09:00:00.000Z', endsAt: '2026-12-30T17:00:00.000Z' }],
+      });
+    });
+    expect(screen.getByText('Saved shift windows for arjun rao.')).toBeInTheDocument();
+  });
+
+  it('disables independent shift and capacity save buttons while their respective requests are pending', () => {
+    render(
+      <AgentShiftCapacityForm
+        selectedAgent={SAMPLE_AGENT}
+        initialShifts={[]}
+        initialMaxActive={2}
+        onSaveShifts={vi.fn()}
+        isSavingShifts
+        onSaveCapacity={vi.fn()}
+        isSavingCapacity
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Saving shifts…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saving capacity…' })).toBeDisabled();
+  });
 });
