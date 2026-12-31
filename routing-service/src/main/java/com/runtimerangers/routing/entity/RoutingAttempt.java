@@ -21,6 +21,9 @@ public class RoutingAttempt {
 
     private Long selectedAgentId;
 
+    @Column(name = "selected_capacity")
+    private Integer selectedCapacity;
+
     @Column(columnDefinition = "datetime(6)")
     private Instant decidedAt;
 }
