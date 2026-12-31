@@ -9,9 +9,7 @@ import {
   computeAgentSlaCounts,
   deriveSlaState,
   filterTicketsBySla,
-  formatLocalDateTime,
-  formatRemainingDuration,
-  parseUtcInstant,
+  formatSlaDueSummary,
   sortAgentTicketsBySla
 } from '../sla/slaHelpers';
 
@@ -254,21 +252,26 @@ export default function TicketList() {
               {isAgent && (() => {
                 const sla = slaByTicketId.get(ticket.id) || null;
                 const slaState = deriveSlaState(sla, ticket.status, nowMs);
-                const hasDueAt = parseUtcInstant(sla?.dueAt) !== null;
+                const dueSummary = formatSlaDueSummary(sla, ticket.status, nowMs);
                 return (
                   <>
                     <td>
                       {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : <SlaQueueBadge slaState={slaState} />}
                     </td>
                     <td className="date-cell">
-                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : hasDueAt ? (
+                      {isSlaLoading ? 'Loading…' : slaError ? 'Unavailable' : dueSummary.isMissing ? (
                         <div>
-                          <div>{formatLocalDateTime(sla.dueAt)}</div>
-                          {slaState.isCountdownActive && (
-                            <small className="block text-xs muted">{formatRemainingDuration(sla.dueAt, nowMs)}</small>
+                          <div className="muted">{dueSummary.label}</div>
+                          <small className="block text-xs muted">{dueSummary.detail}</small>
+                        </div>
+                      ) : (
+                        <div>
+                          <time dateTime={dueSummary.iso} title={dueSummary.utcTitle}>{dueSummary.label}</time>
+                          {dueSummary.detail && (
+                            <small className="block text-xs muted">{dueSummary.detail}</small>
                           )}
                         </div>
-                      ) : 'Pending'}
+                      )}
                     </td>
                   </>
                 );

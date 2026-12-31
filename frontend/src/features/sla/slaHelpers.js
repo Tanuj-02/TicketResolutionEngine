@@ -331,3 +331,50 @@ export function computeAgentSlaCounts(tickets, slaByTicketId, nowMs = Date.now()
 
   return counts;
 }
+
+/**
+ * Formats an explicit, unambiguous SLA deadline summary for the agent queue.
+ * Never substitutes warnAt for a missing dueAt deadline.
+ */
+export function formatSlaDueSummary(sla, ticketStatus, nowMs = Date.now()) {
+  const state = deriveSlaState(sla, ticketStatus, nowMs);
+  const dueMs = parseUtcInstant(sla?.dueAt);
+  const isResolved = state.key === 'RESOLVED';
+
+  if (dueMs === null) {
+    return {
+      label: 'No deadline yet',
+      detail: isResolved ? 'No SLA deadline recorded' : 'SLA record pending',
+      utcTitle: null,
+      iso: null,
+      isMissing: true,
+      isResolved,
+    };
+  }
+
+  const iso = new Date(dueMs).toISOString();
+  const label = formatLocalDateTime(iso);
+  const resolvedMs = parseUtcInstant(sla?.resolvedAt);
+
+  if (isResolved) {
+    return {
+      label,
+      detail: resolvedMs !== null
+        ? `Resolved ${formatLocalDateTime(new Date(resolvedMs).toISOString())}`
+        : 'Countdown stopped',
+      utcTitle: `Due (UTC): ${iso}`,
+      iso,
+      isMissing: false,
+      isResolved: true,
+    };
+  }
+
+  return {
+    label,
+    detail: formatRemainingDuration(iso, nowMs),
+    utcTitle: `Due (UTC): ${iso}`,
+    iso,
+    isMissing: false,
+    isResolved: false,
+  };
+}
