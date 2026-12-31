@@ -39,4 +39,33 @@ class AgentWorkloadServiceTest {
         verify(client).getWorkloads(argThat(ids -> ids.size() == 100));
         verify(client).getWorkloads(argThat(ids -> ids.size() == 1));
     }
+    @Test
+    void excludesAgentsMissingFromBackendWorkloadResponse() {
+        var repository = mock(AgentCapacityRepository.class);
+        var client = mock(TicketWorkloadClient.class);
+
+        var enabledAgent = new AgentCapacity();
+        enabledAgent.setAgentId(1L);
+        enabledAgent.setMaxActive(3);
+
+        var disabledAgent = new AgentCapacity();
+        disabledAgent.setAgentId(2L);
+        disabledAgent.setMaxActive(3);
+
+        when(repository.findAll())
+                .thenReturn(List.of(enabledAgent, disabledAgent));
+
+        // Backend returns only the enabled agent.
+        when(client.getWorkloads(anyList()))
+                .thenReturn(List.of(
+                        new AgentWorkloadResponse(1L, "Agent 1", 1)
+                ));
+
+        var rows = new AgentWorkloadService(repository, client)
+                .getAgentWorkloads();
+
+        assertEquals(1, rows.size());
+        assertEquals(1L, rows.getFirst().agentId());
+        assertEquals(2L, rows.getFirst().freeSlots());
+    }
 }

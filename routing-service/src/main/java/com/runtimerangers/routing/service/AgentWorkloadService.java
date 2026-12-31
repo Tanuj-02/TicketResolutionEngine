@@ -45,16 +45,12 @@ public class AgentWorkloadService {
                 ));
 
         return capacities.stream()
+                // Backend returns workload only for enabled AGENT users.
+                // Exclude agents whose workload was not returned.
+                .filter(capacity -> workloadByAgentId.containsKey(capacity.getAgentId()))
                 .map(capacity -> {
                     AgentWorkloadResponse workload =
                             workloadByAgentId.get(capacity.getAgentId());
-
-                    if (workload == null) {
-                        throw new IllegalStateException(
-                                "No workload data returned for agent ID: "
-                                        + capacity.getAgentId()
-                        );
-                    }
 
                     long activeTickets = workload.activeTickets();
                     long freeSlots = Math.max(
