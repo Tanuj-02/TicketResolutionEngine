@@ -199,3 +199,11 @@ These unit tests use mocked repositories and services. They do not replace a rea
 3. Repeated resolve attempts on `RESOLVED` or `CLOSED` tickets are rejected (`BadRequestException`), and `RESOLVED -> CLOSED` does not emit a second `ticket.resolved` event.
 4. `OutboxPublisher` publishes to `ticket.resolved` with `ticketId` as key and marks `PUBLISHED` only after Kafka broker acknowledgement.
 5. `sla-service` (`DeadlineConsumer.resolved()` → `SlaLifecycleService.processTicketResolved()`) consumes `ticket.resolved`, deduplicates via `sla_processed_events`, and evaluates `!resolvedAt.isAfter(dueAt)` (`RESOLVED_ON_TIME` vs `RESOLVED_LATE`).
+
+## 14. Admin Failed Routing Retry API
+
+- **Endpoint:** `POST /api/admin/tickets/{ticketId}/routing-retry` (`ADMIN` role only via `/api/admin/**` and `@PreAuthorize("hasRole('ADMIN')")`)
+- **Eligibility:** Ticket must exist (`404` otherwise), have `status == OPEN`, `assignedAgent == null`, and `routingRetryPending == false` (`409 Conflict` otherwise).
+- **Outbox Behavior:** Calls `TicketOutboxService.saveTicketCreatedRetryEvent(ticket)` in the same `@Transactional` boundary (`findByIdForUpdate` pessimistic write lock), generating a brand-new `UUID` `eventId` on topic `ticket.created` with `ticketId` as key and setting `routingRetryPending = true` + `activeRoutingEventId`.
+- **Failure Reason Preservation:** `assignmentFailureReason` is preserved on retry and exposed in both `RoutingRetryResponse` and `TicketResponse`. It is updated on a new failure and cleared only when `SELECTED` succeeds or manual `assignTicket` succeeds.
+- **Retry Completion:** `RoutingDecisionService` clears `routingRetryPending` and `activeRoutingEventId` once the `routing.decided` outcome arrives, permitting a fresh intentional retry if routing fails again.
