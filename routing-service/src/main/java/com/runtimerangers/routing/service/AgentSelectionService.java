@@ -12,6 +12,7 @@ import com.runtimerangers.routing.repository.CategorySkillRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -25,11 +26,12 @@ public class AgentSelectionService implements AgentSelection {
     private final AgentSkillRepository agentSkillRepository;
     private final AgentShiftRepository agentShiftRepository;
     private final AgentWorkloadService agentWorkloadService;
+    private final Clock clock;
 
     @Override
     public RoutingDecided select(TicketCreated ticket) {
 
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
 
         CategorySkill categorySkill = categorySkillRepository
                 .findById(ticket.categoryId())
