@@ -7,11 +7,18 @@ import { dateLabel } from '../../components/format';
 import Icon from '../../components/Icon';
 import {
   deriveSlaState,
+  filterTicketsBySla,
   formatLocalDateTime,
   formatRemainingDuration,
   parseUtcInstant,
   sortAgentTicketsBySla
 } from '../sla/slaHelpers';
+
+const SLA_FILTERS = [
+  { value: 'ALL', label: 'All' },
+  { value: 'DUE_SOON', label: 'Due soon' },
+  { value: 'BREACHED', label: 'Breached' },
+];
 
 const SLA_BADGE_STYLES = {
   BREACHED: { icon: 'shield', className: 'bg-red-50 text-red-800 border-red-200' },
@@ -41,6 +48,7 @@ export default function TicketList() {
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('ALL');
+  const [slaFilter, setSlaFilter] = useState('ALL');
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     if (!isAgent) return undefined;
@@ -83,8 +91,9 @@ export default function TicketList() {
     if (!isAgent || isSlaLoading || slaError) {
       return matches;
     }
-    return sortAgentTicketsBySla(matches, slaByTicketId, nowMs);
-  }, [tickets, status, search, isAgent, isSlaLoading, slaError, slaByTicketId, nowMs]);
+    const slaMatches = filterTicketsBySla(matches, slaByTicketId, slaFilter, nowMs);
+    return sortAgentTicketsBySla(slaMatches, slaByTicketId, nowMs);
+  }, [tickets, status, search, slaFilter, isAgent, isSlaLoading, slaError, slaByTicketId, nowMs]);
   function refreshAll() {
     refetch();
     if (isAgent) refetchSla();
@@ -118,6 +127,34 @@ export default function TicketList() {
           </button>
         </div>
       </div>
+      {isAgent && (
+        <div className="flex flex-wrap items-center gap-2 px-6 pb-4" role="group" aria-label="Filter assigned tickets by SLA status">
+          {SLA_FILTERS.map(option => {
+            const active = slaFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSlaFilter(option.value)}
+                disabled={option.value !== 'ALL' && (isSlaLoading || Boolean(slaError))}
+                className={`button button-small ${active ? 'button-primary' : 'button-secondary'}`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+          {slaFilter !== 'ALL' && (
+            <button
+              type="button"
+              className="text-link text-xs ml-1"
+              onClick={() => setSlaFilter('ALL')}
+            >
+              Reset SLA filter
+            </button>
+          )}
+        </div>
+      )}
       <Alert error={error} />
       {isAgent && slaError && (
         <div className="alert flex flex-wrap items-center justify-between gap-3 mx-6 mb-4" role="alert">

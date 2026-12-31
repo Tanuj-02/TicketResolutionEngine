@@ -384,7 +384,6 @@ export const {
   useResolveIncidentMutation,
   useTicketSlaQuery,
   useAgentSlaQueueQuery,
-  useSlaEscalationsQuery
   useSlaEscalationsQuery,
   useRoutingSkillsQuery,
   useCreateRoutingSkillMutation,

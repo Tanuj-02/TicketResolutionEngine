@@ -265,3 +265,31 @@ export function sortAgentTicketsBySla(tickets, slaByTicketId, nowMs = Date.now()
     })
     .map(entry => entry.ticket);
 }
+
+/**
+ * Filters assigned agent tickets by authoritative SLA state.
+ * Supported filters: 'ALL', 'DUE_SOON', 'BREACHED'.
+ *
+ * Resolved/closed tickets and tickets missing SLA records are never included
+ * in active 'DUE_SOON' or 'BREACHED' filters.
+ * Does not mutate the input array or Redux/RTK Query state.
+ */
+export function filterTicketsBySla(tickets, slaByTicketId, slaFilter = 'ALL', nowMs = Date.now()) {
+  if (!Array.isArray(tickets)) return [];
+  if (!slaFilter || slaFilter === 'ALL') {
+    return [...tickets];
+  }
+
+  const lookup = slaByTicketId instanceof Map ? slaByTicketId : new Map();
+  return tickets.filter(ticket => {
+    const sla = lookup.get(ticket.id) || null;
+    const state = deriveSlaState(sla, ticket.status, nowMs);
+    if (slaFilter === 'BREACHED') {
+      return state.key === 'BREACHED';
+    }
+    if (slaFilter === 'DUE_SOON') {
+      return state.key === 'DUE_SOON';
+    }
+    return true;
+  });
+}
