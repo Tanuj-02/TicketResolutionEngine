@@ -71,12 +71,14 @@ public class RoutingDecisionService {
 
         // A manual assignment that won the ticket lock must never be overwritten.
         if (ticket.getAssignedAgent() != null) {
+            clearPendingRetry(ticket, false);
             saveProcessed(event, "MANUAL_ASSIGNMENT_PRESERVED");
             return;
         }
 
         // Only a newly created, still-open ticket can receive an automatic assignment.
         if (ticket.getStatus() != TicketStatus.OPEN) {
+            clearPendingRetry(ticket, false);
             saveProcessed(event, "TICKET_NOT_OPEN");
             return;
         }
@@ -132,6 +134,8 @@ public class RoutingDecisionService {
         ticket.setAssignedAgent(agent);
         ticket.setStatus(TicketStatus.ASSIGNED);
         ticket.setAssignmentFailureReason(null);
+        ticket.setRoutingRetryPending(false);
+        ticket.setActiveRoutingEventId(null);
         ticketRepository.save(ticket);
 
         saveProcessed(event, "AUTO_ASSIGNED_" + agent.getId());
@@ -144,7 +148,19 @@ public class RoutingDecisionService {
         ticket.setStatus(TicketStatus.OPEN);
         ticket.setAssignedAgent(null);
         ticket.setAssignmentFailureReason(reason);
+        ticket.setRoutingRetryPending(false);
+        ticket.setActiveRoutingEventId(null);
         ticketRepository.save(ticket);
+    }
+
+    private void clearPendingRetry(Ticket ticket, boolean forceSave) {
+        if (ticket.isRoutingRetryPending() || ticket.getActiveRoutingEventId() != null) {
+            ticket.setRoutingRetryPending(false);
+            ticket.setActiveRoutingEventId(null);
+            ticketRepository.save(ticket);
+        } else if (forceSave) {
+            ticketRepository.save(ticket);
+        }
     }
 
     private AssignmentFailureReason mapFailureReason(RoutingOutcome outcome) {

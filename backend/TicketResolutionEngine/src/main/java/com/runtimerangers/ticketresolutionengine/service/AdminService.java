@@ -110,6 +110,8 @@ public class AdminService {
         ticket.setAssignedAgent(agent);
         ticket.setStatus(TicketStatus.ASSIGNED);
         ticket.setAssignmentFailureReason(null);
+        ticket.setRoutingRetryPending(false);
+        ticket.setActiveRoutingEventId(null);
 
         Ticket savedTicket = ticketRepository.save(ticket);
 
@@ -143,7 +145,14 @@ public class AdminService {
             throw new ConflictException("Only OPEN and unassigned tickets can be retried for routing");
         }
 
+        if (ticket.isRoutingRetryPending()) {
+            throw new ConflictException("A routing retry is already pending for this ticket");
+        }
+
         UUID retryEventId = ticketOutboxService.saveTicketCreatedRetryEvent(ticket);
+        ticket.setRoutingRetryPending(true);
+        ticket.setActiveRoutingEventId(retryEventId);
+        ticketRepository.save(ticket);
 
         return new RoutingRetryResponse(
                 ticket.getId(),
