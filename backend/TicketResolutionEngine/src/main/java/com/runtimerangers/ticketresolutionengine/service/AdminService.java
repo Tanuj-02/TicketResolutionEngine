@@ -4,6 +4,7 @@ import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentWorkloadResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.RoutingRetryResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.UserRoleResponse;
 import com.runtimerangers.ticketresolutionengine.dto.response.UserSummaryResponse;
 import com.runtimerangers.ticketresolutionengine.entity.Ticket;
@@ -11,6 +12,7 @@ import com.runtimerangers.ticketresolutionengine.entity.User;
 import com.runtimerangers.ticketresolutionengine.enums.Role;
 import com.runtimerangers.ticketresolutionengine.enums.TicketStatus;
 import com.runtimerangers.ticketresolutionengine.exception.BadRequestException;
+import com.runtimerangers.ticketresolutionengine.exception.ConflictException;
 import com.runtimerangers.ticketresolutionengine.exception.ResourceNotFoundException;
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
@@ -22,19 +24,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AdminService {
 
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
+    private final TicketOutboxService ticketOutboxService;
 
     public AdminService(
             TicketRepository ticketRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            TicketOutboxService ticketOutboxService
     ) {
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
+        this.ticketOutboxService = ticketOutboxService;
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -104,6 +110,8 @@ public class AdminService {
         ticket.setAssignedAgent(agent);
         ticket.setStatus(TicketStatus.ASSIGNED);
         ticket.setAssignmentFailureReason(null);
+        ticket.setRoutingRetryPending(false);
+        ticket.setActiveRoutingEventId(null);
 
         Ticket savedTicket = ticketRepository.save(ticket);
 
@@ -117,6 +125,44 @@ public class AdminService {
                 agent.getId(),
                 savedTicket.getCreatedAt(),
                 savedTicket.getUpdatedAt()
+        );
+    }
+
+    /**
+     * Queues a new automatic routing attempt for an eligible OPEN, unassigned ticket.
+     */
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public RoutingRetryResponse retryRouting(Long ticketId) {
+        if (ticketId == null || ticketId <= 0) {
+            throw new BadRequestException("Ticket ID must be positive");
+        }
+
+        Ticket ticket = ticketRepository.findByIdForUpdate(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        if (ticket.getStatus() != TicketStatus.OPEN || ticket.getAssignedAgent() != null) {
+            throw new ConflictException("Only OPEN and unassigned tickets can be retried for routing");
+        }
+
+        if (ticket.isRoutingRetryPending()) {
+            throw new ConflictException("A routing retry is already pending for this ticket");
+        }
+
+        UUID retryEventId = ticketOutboxService.saveTicketCreatedRetryEvent(ticket);
+        ticket.setRoutingRetryPending(true);
+        ticket.setActiveRoutingEventId(retryEventId);
+        ticketRepository.save(ticket);
+
+        return new RoutingRetryResponse(
+                ticket.getId(),
+                ticket.getTicketCode(),
+                ticket.getStatus(),
+                null,
+                true,
+                retryEventId,
+                true,
+                ticket.getAssignmentFailureReason()
         );
     }
 

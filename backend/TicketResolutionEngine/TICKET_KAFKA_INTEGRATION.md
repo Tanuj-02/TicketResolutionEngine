@@ -177,3 +177,33 @@ These unit tests use mocked repositories and services. They do not replace a rea
 - Ensure manual Admin assignment uses the same ticket-row locking strategy.
 - Add an approved Flyway/Liquibase migration for new Ticket Service tables/columns before production deployment if the project moves away from Hibernate schema auto-update.
 - Confirm the admin UI/API exposes persisted unassigned routing reasons.
+
+## 13. `ticket.resolved` event contract (SLA integration)
+
+- **Topic:** `ticket.resolved` (`app.kafka.topics.ticket-resolved`)
+- **Direction:** Ticket Service → SLA Service (`sla-service-v1`)
+- **Message key:** Ticket ID as decimal string (e.g., `"42"`)
+- **Payload (`TicketResolved`):**
+
+```json
+{
+  "eventId": "d3f6e718-50a0-49f5-9a75-3bc2dabc1234",
+  "ticketId": 42,
+  "resolvedAt": "2026-12-28T06:20:00Z"
+}
+```
+
+### Transactional & Duplicate Protection Rules
+1. `AgentService.provideResolution()` and `AgentService.updateStatus(..., RESOLVED)` both delegate to `AgentService.resolveTicketInternal()`, using `TicketRepository.findByIdAndAssignedAgentIdForUpdate()` (`PESSIMISTIC_WRITE`) to serialize concurrent updates.
+2. `Ticket.resolvedAt` (`Instant`) and `ticket_outbox` (`PENDING`) are saved in the same `@Transactional` boundary via `TicketOutboxService.saveTicketResolvedEvent()`.
+3. Repeated resolve attempts on `RESOLVED` or `CLOSED` tickets are rejected (`BadRequestException`), and `RESOLVED -> CLOSED` does not emit a second `ticket.resolved` event.
+4. `OutboxPublisher` publishes to `ticket.resolved` with `ticketId` as key and marks `PUBLISHED` only after Kafka broker acknowledgement.
+5. `sla-service` (`DeadlineConsumer.resolved()` → `SlaLifecycleService.processTicketResolved()`) consumes `ticket.resolved`, deduplicates via `sla_processed_events`, and evaluates `!resolvedAt.isAfter(dueAt)` (`RESOLVED_ON_TIME` vs `RESOLVED_LATE`).
+
+## 14. Admin Failed Routing Retry API
+
+- **Endpoint:** `POST /api/admin/tickets/{ticketId}/routing-retry` (`ADMIN` role only via `/api/admin/**` and `@PreAuthorize("hasRole('ADMIN')")`)
+- **Eligibility:** Ticket must exist (`404` otherwise), have `status == OPEN`, `assignedAgent == null`, and `routingRetryPending == false` (`409 Conflict` otherwise).
+- **Outbox Behavior:** Calls `TicketOutboxService.saveTicketCreatedRetryEvent(ticket)` in the same `@Transactional` boundary (`findByIdForUpdate` pessimistic write lock), generating a brand-new `UUID` `eventId` on topic `ticket.created` with `ticketId` as key and setting `routingRetryPending = true` + `activeRoutingEventId`.
+- **Failure Reason Preservation:** `assignmentFailureReason` is preserved on retry and exposed in both `RoutingRetryResponse` and `TicketResponse`. It is updated on a new failure and cleared only when `SELECTED` succeeds or manual `assignTicket` succeeds.
+- **Retry Completion:** `RoutingDecisionService` clears `routingRetryPending` and `activeRoutingEventId` once the `routing.decided` outcome arrives, permitting a fresh intentional retry if routing fails again.

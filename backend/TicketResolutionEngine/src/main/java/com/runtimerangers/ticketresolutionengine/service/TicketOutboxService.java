@@ -38,7 +38,18 @@ public class TicketOutboxService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void saveTicketCreatedEvent(Ticket ticket) {
+        saveTicketCreatedWithNewEventId(ticket);
+    }
 
+    /**
+     * Persists a new ticket.created routing request with a fresh eventId for an intentional admin retry.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID saveTicketCreatedRetryEvent(Ticket ticket) {
+        return saveTicketCreatedWithNewEventId(ticket);
+    }
+
+    private UUID saveTicketCreatedWithNewEventId(Ticket ticket) {
         UUID eventId = UUID.randomUUID();
 
         TicketCreated event = new TicketCreated(
@@ -68,6 +79,7 @@ public class TicketOutboxService {
         );
 
         repository.save(outboxEvent);
+        return eventId;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

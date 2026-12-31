@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.Operation;
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
+import com.runtimerangers.ticketresolutionengine.dto.response.RoutingRetryResponse;
 import com.runtimerangers.ticketresolutionengine.service.AdminService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +61,14 @@ public class AdminController {
                 adminService.assignTicket(request);
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/tickets/{ticketId}/routing-retry")
+    @Operation(summary = "Retry automatic routing for an OPEN, unassigned ticket (ADMIN)")
+    public ResponseEntity<RoutingRetryResponse> retryRouting(
+            @PathVariable Long ticketId) {
+
+        return ResponseEntity.ok(adminService.retryRouting(ticketId));
     }
     @GetMapping("/agents/{agentId}/verify")
     @Operation(summary = "Verify that a user is an enabled agent (ADMIN)")

@@ -118,7 +118,7 @@ public class AgentService {
     private Ticket getAssignedTicket(Long agentId, Long ticketId) {
 
         return ticketRepository
-                .findByIdAndAssignedAgent_Id(ticketId, agentId)
+                .findByIdAndAssignedAgentIdForUpdate(ticketId, agentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket not found for this agent"));
     }
 
