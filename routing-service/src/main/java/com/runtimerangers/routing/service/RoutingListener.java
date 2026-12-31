@@ -2,6 +2,7 @@ package com.runtimerangers.routing.service;
 
 import com.runtimerangers.routing.config.KafkaTopics;
 import com.runtimerangers.routing.entity.RoutingAttempt;
+import com.runtimerangers.routing.entity.RoutingOutcome;
 import com.runtimerangers.routing.event.RoutingDecided;
 import com.runtimerangers.routing.event.TicketCreated;
 import com.runtimerangers.routing.repository.RoutingAttemptRepository;
@@ -31,7 +32,8 @@ public class RoutingListener {
             throw new IllegalArgumentException("Event ID reused for another ticket");
         }
         RoutingDecided result = new RoutingDecided(UUID.fromString(id), attempt.getTicketId(),
-                attempt.getOutcome(), attempt.getSelectedAgentId(), attempt.getDecidedAt());
+                attempt.getOutcome(), attempt.getSelectedAgentId(), attempt.getDecidedAt(),
+                attempt.getSelectedCapacity());
         kafka.send(KafkaTopics.DECIDED, Long.toString(ticket.ticketId()), json.writeValueAsString(result)).get();
     }
 
@@ -40,11 +42,16 @@ public class RoutingListener {
         if (!result.eventId().equals(ticket.eventId()) || result.ticketId() != ticket.ticketId()) {
             throw new IllegalArgumentException("Decision must match the input event and ticket");
         }
+        if (result.outcome() == RoutingOutcome.SELECTED
+                && result.selectedCapacity() == null) {
+            throw new IllegalArgumentException("Selected decision must include agent capacity");
+        }
         RoutingAttempt attempt = new RoutingAttempt();
         attempt.setEventId(ticket.eventId().toString());
         attempt.setTicketId(ticket.ticketId());
         attempt.setOutcome(result.outcome());
         attempt.setSelectedAgentId(result.selectedAgentId());
+        attempt.setSelectedCapacity(result.selectedCapacity());
         attempt.setDecidedAt(result.decidedAt());
         return attempts.saveAndFlush(attempt);
     }
