@@ -18,7 +18,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +30,9 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AgentSelectionServiceTest {
+
+    @Mock
+    private Clock clock;
 
     @Mock
     private CategorySkillRepository categorySkillRepository;
@@ -48,6 +53,9 @@ class AgentSelectionServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(clock.instant()).thenReturn(
+                Instant.parse("2026-12-31T10:00:00Z")
+        );
         ticket = new TicketCreated(
                 UUID.randomUUID(),
                 100L,
@@ -156,6 +164,84 @@ class AgentSelectionServiceTest {
         assertEquals(RoutingOutcome.SELECTED, result.outcome());
         assertEquals(1L, result.selectedAgentId());
     }
+    @Test
+    void shouldConsiderAgentOnShiftAtExactStartTime() {
+        when(clock.instant()).thenReturn(
+                Instant.parse("2026-12-31T09:00:00Z")
+        );
+
+        mockCategorySkill();
+        when(agentSkillRepository.findBySkillId(50L))
+                .thenReturn(List.of(agentSkill(1L)));
+        when(agentShiftRepository.findByAgentIdIn(List.of(1L)))
+                .thenReturn(List.of(activeShift(1L)));
+
+        mockWorkloads(List.of(
+                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4)
+        ));
+
+        RoutingDecided result = agentSelectionService.select(ticket);
+
+        assertEquals(RoutingOutcome.SELECTED, result.outcome());
+        assertEquals(1L, result.selectedAgentId());
+    }
+    @Test
+    void shouldReturnOffShiftBeforeShiftStart() {
+        when(clock.instant()).thenReturn(
+                Instant.parse("2026-12-31T08:59:59Z")
+        );
+
+        mockCategorySkill();
+        when(agentSkillRepository.findBySkillId(50L))
+                .thenReturn(List.of(agentSkill(1L)));
+        when(agentShiftRepository.findByAgentIdIn(List.of(1L)))
+                .thenReturn(List.of(activeShift(1L)));
+
+        RoutingDecided result = agentSelectionService.select(ticket);
+
+        assertEquals(RoutingOutcome.OFF_SHIFT, result.outcome());
+        assertNull(result.selectedAgentId());
+        verifyNoInteractions(agentWorkloadService);
+    }
+    @Test
+    void shouldConsiderAgentOnShiftJustBeforeEndTime() {
+        when(clock.instant()).thenReturn(
+                Instant.parse("2026-12-31T16:59:59Z")
+        );
+
+        mockCategorySkill();
+        when(agentSkillRepository.findBySkillId(50L))
+                .thenReturn(List.of(agentSkill(1L)));
+        when(agentShiftRepository.findByAgentIdIn(List.of(1L)))
+                .thenReturn(List.of(activeShift(1L)));
+
+        mockWorkloads(List.of(
+                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4)
+        ));
+
+        RoutingDecided result = agentSelectionService.select(ticket);
+
+        assertEquals(RoutingOutcome.SELECTED, result.outcome());
+        assertEquals(1L, result.selectedAgentId());
+    }
+    @Test
+    void shouldReturnOffShiftAtExactEndTime() {
+        when(clock.instant()).thenReturn(
+                Instant.parse("2026-12-31T17:00:00Z")
+        );
+
+        mockCategorySkill();
+        when(agentSkillRepository.findBySkillId(50L))
+                .thenReturn(List.of(agentSkill(1L)));
+        when(agentShiftRepository.findByAgentIdIn(List.of(1L)))
+                .thenReturn(List.of(activeShift(1L)));
+
+        RoutingDecided result = agentSelectionService.select(ticket);
+
+        assertEquals(RoutingOutcome.OFF_SHIFT, result.outcome());
+        assertNull(result.selectedAgentId());
+        verifyNoInteractions(agentWorkloadService);
+    }
 
     private void mockCategorySkill() {
         CategorySkill categorySkill = new CategorySkill();
@@ -172,15 +258,20 @@ class AgentSelectionServiceTest {
         return skill;
     }
 
-    private AgentShift activeShift(Long agentId) {
-        Instant now = Instant.now();
-
+    private AgentShift shift(Long agentId, Instant start, Instant end) {
         AgentShift shift = new AgentShift();
         shift.setAgentId(agentId);
-        shift.setStartsAt(now.minusSeconds(3600));
-        shift.setEndsAt(now.plusSeconds(3600));
-
+        shift.setStartsAt(start);
+        shift.setEndsAt(end);
         return shift;
+    }
+
+    private AgentShift activeShift(Long agentId) {
+        return shift(
+                agentId,
+                Instant.parse("2026-12-31T09:00:00Z"),
+                Instant.parse("2026-12-31T17:00:00Z")
+        );
     }
 
     private void mockWorkloads(List<AgentCapacityWorkloadResponse> workloads) {
