@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useTicketsQuery, useAgentSlaQueueQuery } from '../../app/api';
 import { PageTitle, Badge, Alert, Loading, Empty } from '../../components/UI';
+import RetryState from '../../components/common/RetryState';
 import { dateLabel } from '../../components/format';
 import Icon from '../../components/Icon';
 import {
@@ -102,6 +103,12 @@ export default function TicketList() {
     refetch();
     if (isAgent) refetchSla();
   }
+  function clearFilters() {
+    setSearch('');
+    setStatus('ALL');
+    setSlaFilter('ALL');
+  }
+  const hasActiveFilters = Boolean(search) || status !== 'ALL' || (isAgent && slaFilter !== 'ALL');
   const refreshing = isFetching || (isAgent && isSlaFetching);
   return <>
     <PageTitle eyebrow="EVERY ISSUE, A PATH FORWARD" title={role === 'AGENT' ? 'Assigned tickets' : 'Tickets'} description={role === 'ADMIN' ? 'A shared view of what needs attention.' : role === 'AGENT' ? 'Your queue. Your next opportunity to help.' : 'Follow your requests from the first report to the final fix.'} action={role === 'USER' && <Link to="/tickets/new" className="button button-primary"><Icon name="plus" />New ticket</Link>} />
@@ -204,14 +211,40 @@ export default function TicketList() {
       )}
       <Alert error={error} />
       {isAgent && slaError && (
-        <div className="alert flex flex-wrap items-center justify-between gap-3 mx-6 mb-4" role="alert">
-          <span>Unable to load live SLA data. Assigned tickets are still available below.</span>
-          <button type="button" className="button button-secondary button-small" disabled={isSlaFetching} onClick={refetchSla}>
-            {isSlaFetching ? 'Retrying…' : 'Retry SLA'}
-          </button>
+        <div className="mx-6 mb-4">
+          <RetryState
+            compact
+            error={slaError}
+            onRetry={refetchSla}
+            isRetrying={isSlaFetching}
+            retryLabel="Retry SLA"
+          />
+          <p className="field-hint mt-2">
+            Unable to load live SLA data. Assigned tickets remain visible below.
+          </p>
         </div>
       )}
-      {isLoading ? <Loading /> : filtered.length === 0 ? <Empty title={search || status !== 'ALL' ? 'No matches on this page.' : 'No tickets yet.'} text={search || status !== 'ALL' ? 'Try another search, status, or page.' : 'A clear description is the first step toward a fix.'} action={role === 'USER' && <Link to="/tickets/new" className="button button-primary mt-4">Create a ticket</Link>} /> : <div className="table-scroll">
+      {isLoading ? (
+        <Loading text={isAgent ? 'Loading assigned tickets…' : undefined} />
+      ) : filtered.length === 0 ? (
+        <Empty
+          title={
+            hasActiveFilters
+              ? (isAgent ? 'No tickets match the current filters.' : 'No matches on this page.')
+              : (isAgent ? 'No tickets assigned yet.' : 'No tickets yet.')
+          }
+          text={
+            hasActiveFilters
+              ? (isAgent ? 'Try adjusting your search, ticket status, or SLA filter.' : 'Try another search, status, or page.')
+              : (isAgent ? 'Tickets assigned to you will appear here with their SLA status and deadline.' : 'A clear description is the first step toward a fix.')
+          }
+          action={
+            hasActiveFilters
+              ? <button type="button" className="button button-secondary mt-4" onClick={clearFilters}>Clear filters</button>
+              : role === 'USER' && <Link to="/tickets/new" className="button button-primary mt-4">Create a ticket</Link>
+          }
+        />
+      ) : <div className="table-scroll">
         <table className="ticket-table">
           <thead>
             <tr>
@@ -295,7 +328,7 @@ export default function TicketList() {
         </table>
       </div>}
       <div className="table-footer">
-        <span>
+        <span aria-live="polite">
           {refreshing ? 'Updating…' : `${filtered.length} shown · ${total} total`}
           {isAgent ? <small>Sorted by SLA urgency (breached, due soon, on track, pending, resolved).</small> : <small>Search and status filters apply to this page.</small>}
         </span>

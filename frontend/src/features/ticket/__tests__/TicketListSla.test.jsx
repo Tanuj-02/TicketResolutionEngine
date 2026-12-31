@@ -113,7 +113,7 @@ describe('TicketList agent SLA queue integration', () => {
 
   it('shows empty state when agent has no assigned tickets', () => {
     renderTicketList('AGENT');
-    expect(screen.getByText('No tickets yet.')).toBeInTheDocument();
+    expect(screen.getByText('No tickets assigned yet.')).toBeInTheDocument();
   });
 
   it('keeps tickets visible and provides retry when live SLA request fails', async () => {
@@ -125,7 +125,8 @@ describe('TicketList agent SLA queue integration', () => {
 
     renderTicketList('AGENT');
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Unable to load live SLA data');
+    expect(screen.getByRole('alert')).toHaveTextContent('SLA unavailable');
+    expect(screen.getByText(/Unable to load live SLA data/i)).toBeInTheDocument();
     expect(screen.getByText('VPN outage')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Retry SLA' }));
