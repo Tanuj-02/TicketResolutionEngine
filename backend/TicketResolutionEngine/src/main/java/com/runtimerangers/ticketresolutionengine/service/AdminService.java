@@ -24,19 +24,23 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class AdminService {
 
     private final TicketRepository ticketRepository;
     private final UserRepository userRepository;
+    private final TicketOutboxService ticketOutboxService;
 
     public AdminService(
             TicketRepository ticketRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            TicketOutboxService ticketOutboxService
     ) {
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
+        this.ticketOutboxService = ticketOutboxService;
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -139,14 +143,16 @@ public class AdminService {
             throw new ConflictException("Only OPEN and unassigned tickets can be retried for routing");
         }
 
+        UUID retryEventId = ticketOutboxService.saveTicketCreatedRetryEvent(ticket);
+
         return new RoutingRetryResponse(
                 ticket.getId(),
                 ticket.getTicketCode(),
                 ticket.getStatus(),
                 null,
                 true,
-                null,
-                false,
+                retryEventId,
+                true,
                 ticket.getAssignmentFailureReason()
         );
     }
