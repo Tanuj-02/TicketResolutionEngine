@@ -6,6 +6,7 @@ import { PageTitle, Badge, Alert, Loading, Empty } from '../../components/UI';
 import { dateLabel } from '../../components/format';
 import Icon from '../../components/Icon';
 import {
+  computeAgentSlaCounts,
   deriveSlaState,
   filterTicketsBySla,
   formatLocalDateTime,
@@ -86,6 +87,11 @@ export default function TicketList() {
   }, [slaQueue]);
   const tickets = useMemo(() => (Array.isArray(data) ? data : data?.content || []), [data]);
   const total = Array.isArray(data) ? data.length : data?.totalElements || 0;
+  const slaReady = isAgent && !isSlaLoading && !slaError;
+  const slaCounts = useMemo(
+    () => (isAgent ? computeAgentSlaCounts(tickets, slaByTicketId, nowMs) : { total: 0, dueSoon: 0, breached: 0, unavailable: 0 }),
+    [isAgent, tickets, slaByTicketId, nowMs]
+  );
   const filtered = useMemo(() => {
     const matches = tickets.filter(ticket => (status === 'ALL' || ticket.status === status) && `${ticket.title} ${ticket.ticketCode}`.toLowerCase().includes(search.toLowerCase()));
     if (!isAgent || isSlaLoading || slaError) {
@@ -101,6 +107,42 @@ export default function TicketList() {
   const refreshing = isFetching || (isAgent && isSlaFetching);
   return <>
     <PageTitle eyebrow="EVERY ISSUE, A PATH FORWARD" title={role === 'AGENT' ? 'Assigned tickets' : 'Tickets'} description={role === 'ADMIN' ? 'A shared view of what needs attention.' : role === 'AGENT' ? 'Your queue. Your next opportunity to help.' : 'Follow your requests from the first report to the final fix.'} action={role === 'USER' && <Link to="/tickets/new" className="button button-primary"><Icon name="plus" />New ticket</Link>} />
+    {isAgent && (
+      <div className="stats-grid mb-6" aria-label="Assigned queue SLA counts">
+        <article className="stat-card">
+          <div className="stat-label">
+            Assigned tickets
+            <span><Icon name="ticket" size={18} /></span>
+          </div>
+          <strong>{isLoading ? '—' : slaCounts.total}</strong>
+          <p>Full assigned queue</p>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">
+            Due soon
+            <span><Icon name="clock" size={18} /></span>
+          </div>
+          <strong>{isLoading || !slaReady ? '—' : slaCounts.dueSoon}</strong>
+          <p>{slaError ? 'SLA data unavailable' : isSlaLoading ? 'Loading SLA status…' : 'Active warning window'}</p>
+        </article>
+        <article className="stat-card">
+          <div className="stat-label">
+            Active breached
+            <span><Icon name="shield" size={18} /></span>
+          </div>
+          <strong>{isLoading || !slaReady ? '—' : slaCounts.breached}</strong>
+          <p>
+            {slaError
+              ? 'SLA data unavailable'
+              : isSlaLoading
+                ? 'Loading SLA status…'
+                : slaCounts.unavailable > 0
+                  ? `Excludes resolved · ${slaCounts.unavailable} awaiting SLA`
+                  : 'Excludes resolved tickets'}
+          </p>
+        </article>
+      </div>
+    )}
     <div className="panel">
       <div className="ticket-toolbar">
         <div className="flex items-center gap-3">
@@ -131,6 +173,13 @@ export default function TicketList() {
         <div className="flex flex-wrap items-center gap-2 px-6 pb-4" role="group" aria-label="Filter assigned tickets by SLA status">
           {SLA_FILTERS.map(option => {
             const active = slaFilter === option.value;
+            const filterCount = !slaReady
+              ? null
+              : option.value === 'ALL'
+                ? slaCounts.total
+                : option.value === 'DUE_SOON'
+                  ? slaCounts.dueSoon
+                  : slaCounts.breached;
             return (
               <button
                 key={option.value}
@@ -140,7 +189,7 @@ export default function TicketList() {
                 disabled={option.value !== 'ALL' && (isSlaLoading || Boolean(slaError))}
                 className={`button button-small ${active ? 'button-primary' : 'button-secondary'}`}
               >
-                {option.label}
+                {option.label}{filterCount !== null ? ` (${filterCount})` : ''}
               </button>
             );
           })}

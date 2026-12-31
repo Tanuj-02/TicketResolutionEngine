@@ -293,3 +293,41 @@ export function filterTicketsBySla(tickets, slaByTicketId, slaFilter = 'ALL', no
     return true;
   });
 }
+
+/**
+ * Computes full-queue SLA counts for an agent's assigned tickets.
+ * Each unique ticket is counted at most once.
+ * Resolved/closed tickets are excluded from active dueSoon and breached counts.
+ * Tickets missing SLA records are counted under unavailable.
+ */
+export function computeAgentSlaCounts(tickets, slaByTicketId, nowMs = Date.now()) {
+  const counts = { total: 0, dueSoon: 0, breached: 0, unavailable: 0 };
+  if (!Array.isArray(tickets) || !tickets.length) {
+    return counts;
+  }
+
+  const lookup = slaByTicketId instanceof Map ? slaByTicketId : new Map();
+  const seenIds = new Set();
+
+  for (const ticket of tickets) {
+    if (!ticket) continue;
+    if (ticket.id != null) {
+      if (seenIds.has(ticket.id)) continue;
+      seenIds.add(ticket.id);
+    }
+
+    counts.total += 1;
+    const sla = lookup.get(ticket.id) || null;
+    const state = deriveSlaState(sla, ticket.status, nowMs);
+
+    if (state.key === 'BREACHED') {
+      counts.breached += 1;
+    } else if (state.key === 'DUE_SOON') {
+      counts.dueSoon += 1;
+    } else if (state.key === 'UNAVAILABLE') {
+      counts.unavailable += 1;
+    }
+  }
+
+  return counts;
+}
