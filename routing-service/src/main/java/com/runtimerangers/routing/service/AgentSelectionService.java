@@ -120,7 +120,8 @@ public class AgentSelectionService implements AgentSelection {
                 ticket.ticketId(),
                 RoutingOutcome.SELECTED,
                 selectedAgent.agentId(),
-                now
+                now,
+                selectedAgent.capacity()
         );
     }
 }

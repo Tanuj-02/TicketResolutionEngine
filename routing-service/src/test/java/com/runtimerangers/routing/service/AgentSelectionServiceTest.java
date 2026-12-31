@@ -127,6 +127,7 @@ class AgentSelectionServiceTest {
 
         assertEquals(RoutingOutcome.AT_CAPACITY, result.outcome());
         assertNull(result.selectedAgentId());
+        assertNull(result.selectedCapacity());
     }
 
     @Test
@@ -163,6 +164,7 @@ class AgentSelectionServiceTest {
 
         assertEquals(RoutingOutcome.SELECTED, result.outcome());
         assertEquals(1L, result.selectedAgentId());
+        assertEquals(5, result.selectedCapacity());
     }
     @Test
     void shouldConsiderAgentOnShiftAtExactStartTime() {

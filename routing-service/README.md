@@ -30,13 +30,13 @@ Start from the repository root. The service uses JDK 25, Maven, MySQL 8 and Kafk
    mvn spring-boot:run
    ```
 
-   Flyway applies V1 and Hibernate validates the schema. Spring Kafka declares the two local topics with one partition and one replica. The listener is off by default. Set `ROUTING_SELECTION_ENABLED=true` in `.env` to enable the included selection service.
+   Flyway applies the routing migrations and Hibernate validates the schema. Spring Kafka declares the two local topics with one partition and one replica. The listener is off by default. Set `ROUTING_SELECTION_ENABLED=true` in `.env` to enable the included selection service.
 
 4. Put the same randomly generated, at least 32-character `ROUTING_SERVICE_TOKEN` in both `routing-service/.env` and `backend/TicketResolutionEngine/.env`. Start the ticket backend from `backend/TicketResolutionEngine` before routing. Keep both `.env` files private. The routing worker sends the token in `X-Routing-Service-Token` to `POST /api/internal/routing/agents/workload` with `{"agentIds":[7,8]}` (up to 100 IDs per request; larger sets are split into batches). The backend returns active ticket counts for enabled agents. That token grants access only to this internal lookup; admin APIs still require an admin JWT. A missing or wrong token returns 401. The client uses a 2-second connection timeout and a 5-second read timeout.
 
    For a local demo, start MySQL and Kafka, then start ticket backend, routing and SLA services. Configure an active category skill mapping, an agent with the matching skill, an active shift and free capacity. The ticket backend currently also checks `users.max_capacity` when applying a routing decision. Set that value to the same positive capacity for the demo agent; existing local dummy agents may have `max_capacity=0`. For example, in the local ticket database, `UPDATE users SET max_capacity=3 WHERE id=7 AND role='AGENT';` matches a routing capacity of 3 for agent 7. The team still needs one authoritative capacity contract before deployment.
 
-   Create a ticket in that category. Verify its status becomes `ASSIGNED`, `routing_attempts` contains a `SELECTED` decision, and `processed_routing_events` contains `AUTO_ASSIGNED_<agentId>`. Read the deadline and `dueAt` with `GET /api/sla/tickets/{ticketId}` and an authorized JWT. This complete path was verified locally with a dummy VPN ticket on 30 Dec; the selection code is on this feature branch and is not yet in develop.
+   Create a ticket in that category. Verify its status becomes `ASSIGNED`, `routing_attempts` contains a `SELECTED` decision, and `processed_routing_events` contains `AUTO_ASSIGNED_<agentId>`. Read the deadline and `dueAt` with `GET /api/sla/tickets/{ticketId}` and an authorized JWT. This complete path was verified locally with a dummy VPN ticket on 30 Dec.
 
 ## Team handoff
 
@@ -58,11 +58,13 @@ ticket.created (ticket backend to routing):
 routing.decided (routing to ticket backend):
 
 ```json
-{"eventId":"40b50bd5-d139-489f-ad30-83c95ee1af44","ticketId":42,"outcome":"SELECTED","selectedAgentId":17,"decidedAt":"2026-12-26T04:30:01Z"}
+{"eventId":"40b50bd5-d139-489f-ad30-83c95ee1af44","ticketId":42,"outcome":"SELECTED","selectedAgentId":17,"decidedAt":"2026-12-26T04:30:01Z","selectedCapacity":3}
 ```
 
-For CATEGORY_UNMAPPED, NO_SKILL_MATCH, OFF_SHIFT or AT_CAPACITY, set selectedAgentId to null. The attempt is persisted before publishing. Replayed input reuses the stored decision and can publish it again. Deduplicate by eventId when applying a decision.
+For CATEGORY_UNMAPPED, NO_SKILL_MATCH, OFF_SHIFT or AT_CAPACITY, set selectedAgentId and selectedCapacity to null. A new SELECTED decision must carry a positive selectedCapacity taken from the chosen agent's routing configuration. The attempt saves this value before publishing. Replayed input reuses the stored capacity and decision. Older events and attempts without selectedCapacity remain readable; the ticket backend still uses its legacy `users.max_capacity` for those until its capacity consumer is updated. Deduplicate by eventId when applying a decision.
+
+The ticket backend DTO now accepts selectedCapacity, but its assignment check still reads `users.max_capacity`. Naman's backend change must use the selectedCapacity snapshot under the agent row lock and recheck current active workload. An admin lowering capacity after a decision is produced can leave an in-flight snapshot stale; this contract does not yet solve that race.
 
 ## Foundation verification
 
-Verified local startup, Hibernate validation and Flyway V1 against MySQL. Using a temporary single-node Kafka broker and a temporary selection bean that returned agent 17, sent the same ticket.created event twice. Both routing.decided records had ticket key 42 and the expected event ID and agent. The database contained the routing attempt under its unique event ID. This verifies transport and replay with the selection contract. The production selection rules and ticket backend integration are the next team deliverables.
+Verified local startup, Hibernate validation and Flyway migration against MySQL. On 31 Dec, a dummy VPN ticket produced `SELECTED` with `selectedCapacity=3` in Kafka and `routing_attempts`; the backend assigned agent 7 and the SLA API returned a deadline. A second ticket at full routing capacity produced `AT_CAPACITY`, stayed open and also received an SLA deadline. The backend's legacy `users.max_capacity` was aligned for this check. Replay and older JSON are covered by routing tests. Repeat the end-to-end check without backend capacity alignment after Naman's consumer change is merged.
