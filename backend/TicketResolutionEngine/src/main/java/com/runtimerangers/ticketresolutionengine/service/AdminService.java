@@ -131,43 +131,54 @@ public class AdminService {
 
         return userRepository.findAllByRoleAndEnabledTrue(Role.AGENT)
                 .stream()
-                .map(agent -> new AgentWorkloadResponse(
-                        agent.getId(),
-                        agent.getUsername(),
-                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
-                                agent.getId(),
-                                activeStatuses
-                        )
-                ))
+                .map(agent -> toWorkloadResponse(agent, activeStatuses))
                 .toList();
     }
 
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
-    public List<AgentWorkloadResponse> getAgentWorkloadByIds(List<Long> agentIds) {
+    public List<AgentWorkloadResponse> getAgentWorkloadByIds(
+            List<Long> agentIds
+    ) {
 
         List<TicketStatus> activeStatuses = List.of(
                 TicketStatus.ASSIGNED,
                 TicketStatus.IN_PROGRESS
         );
 
-        Set<Long> requestedIds = Set.copyOf(agentIds);
+        return userRepository.findAllByIdInAndRoleAndEnabledTrue(
+                        agentIds.stream().distinct().toList(),
+                        Role.AGENT
+                )
+                .stream()
+                .map(agent -> toWorkloadResponse(agent, activeStatuses))
+                .toList();
+    }
 
-        List<User> agents = userRepository.findAllByIdInAndRoleAndEnabledTrue(
-                agentIds,
-                Role.AGENT
+    private AgentWorkloadResponse toWorkloadResponse(
+            User agent,
+            List<TicketStatus> activeStatuses
+    ) {
+        long activeTickets =
+                ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                        agent.getId(),
+                        activeStatuses
+                );
+
+        int maxCapacity = agent.getMaxCapacity();
+
+        long freeSlots = Math.max(
+                0L,
+                maxCapacity - activeTickets
         );
 
-        return agents.stream()
-                .filter(agent -> requestedIds.contains(agent.getId()))
-                .map(agent -> new AgentWorkloadResponse(
-                        agent.getId(),
-                        agent.getUsername(),
-                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
-                                agent.getId(),
-                                activeStatuses
-                        )
-                ))
-                .toList();
+        return new AgentWorkloadResponse(
+                agent.getId(),
+                agent.getUsername(),
+                activeTickets,
+                maxCapacity,
+                freeSlots,
+                freeSlots > 0
+        );
     }
 }
