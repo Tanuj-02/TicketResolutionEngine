@@ -2,6 +2,7 @@ package com.runtimerangers.routing.client;
 
 import com.runtimerangers.routing.dto.AgentWorkloadResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -18,19 +19,23 @@ public class TicketWorkloadClient {
     public TicketWorkloadClient(
             @Value("${ticket-service.base-url}") String baseUrl
     ) {
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        this.restClient = RestClient.builder()
+                .baseUrl(baseUrl)
+                .build();
     }
 
     public List<AgentWorkloadResponse> getWorkloads(
             List<Long> agentIds,
             String authorization
     ) {
-        return restClient.post()
+        List<AgentWorkloadResponse> response = restClient.post()
                 .uri("/api/admin/agents/workload/lookup")
                 .header(HttpHeaders.AUTHORIZATION, authorization)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("agentIds", agentIds))
                 .retrieve()
-                .body(new org.springframework.core.ParameterizedTypeReference<>() {});
+                .body(new ParameterizedTypeReference<>() {});
+
+        return response == null ? List.of() : response;
     }
 }
