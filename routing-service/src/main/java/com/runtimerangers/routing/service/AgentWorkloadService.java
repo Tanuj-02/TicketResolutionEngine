@@ -36,38 +36,41 @@ public class AgentWorkloadService {
         List<AgentWorkloadResponse> workloads =
                 ticketWorkloadClient.getWorkloads(agentIds, authorization);
 
-        Map<Long, AgentWorkloadResponse> workloadByAgentId = workloads.stream()
-                .collect(Collectors.toMap(
+        Map<Long, AgentWorkloadResponse> workloadByAgentId =
+                workloads.stream().collect(Collectors.toMap(
                         AgentWorkloadResponse::agentId,
                         Function.identity()
                 ));
 
-        return capacities.stream()
-                .map(capacity -> {
-                    AgentWorkloadResponse workload =
-                            workloadByAgentId.get(capacity.getAgentId());
+        return capacities.stream().map(capacity -> {
+            AgentWorkloadResponse workload =
+                    workloadByAgentId.get(capacity.getAgentId());
 
-                    if (workload == null) {
-                        throw new IllegalStateException(
-                                "No workload data returned for agent ID: "
-                                        + capacity.getAgentId()
-                        );
-                    }
+            if (workload == null) {
+                throw new IllegalStateException(
+                        "Missing workload for agent " + capacity.getAgentId()
+                );
+            }
 
-                    long activeTickets = workload.activeTickets();
-                    long freeSlots = Math.max(
-                            0L,
-                            capacity.getMaxActive() - activeTickets
-                    );
+            if (workload.maxCapacity() != capacity.getMaxActive()) {
+                throw new IllegalStateException(
+                        "Capacity mismatch for agent " + capacity.getAgentId()
+                );
+            }
 
-                    return new AgentCapacityWorkloadResponse(
-                            capacity.getAgentId(),
-                            workload.agentName(),
-                            activeTickets,
-                            capacity.getMaxActive(),
-                            freeSlots
-                    );
-                })
-                .toList();
+            long freeSlots = Math.max(
+                    0L,
+                    workload.maxCapacity() - workload.activeTickets()
+            );
+
+            return new AgentCapacityWorkloadResponse(
+                    workload.agentId(),
+                    workload.agentName(),
+                    workload.activeTickets(),
+                    workload.maxCapacity(),
+                    freeSlots,
+                    freeSlots > 0
+            );
+        }).toList();
     }
 }
