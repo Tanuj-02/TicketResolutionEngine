@@ -1,10 +1,12 @@
+
 package com.runtimerangers.routing.dto;
 
 public record AgentCapacityWorkloadResponse(
         Long agentId,
         String agentName,
         long activeTickets,
-        Integer capacity,
-        long freeSlots
+        int maxCapacity,
+        long freeSlots,
+        boolean available
 ) {
 }
