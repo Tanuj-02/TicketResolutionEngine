@@ -1,9 +1,12 @@
+
 package com.runtimerangers.routing.service;
 
 import com.runtimerangers.routing.client.TicketWorkloadClient;
+import com.runtimerangers.routing.dto.AgentCapacityWorkloadResponse;
 import com.runtimerangers.routing.dto.AgentWorkloadResponse;
 import com.runtimerangers.routing.entity.AgentCapacity;
 import com.runtimerangers.routing.repository.AgentCapacityRepository;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,44 +25,112 @@ class AgentWorkloadCapacityConsistencyTest {
     void setUp() {
         repository = mock(AgentCapacityRepository.class);
         client = mock(TicketWorkloadClient.class);
+
         service = new AgentWorkloadService(repository, client);
     }
 
-    @Test
-    void shouldReturnFreeSlotsForAvailableAgent() {
+    private AgentCapacity capacity(int maxCapacity) {
         AgentCapacity capacity = new AgentCapacity();
         capacity.setAgentId(1L);
-        capacity.setMaxActive(5);
+        capacity.setMaxActive(maxCapacity);
+        return capacity;
+    }
 
-        when(repository.findAll()).thenReturn(List.of(capacity));
+    private AgentWorkloadResponse workload(
+            long activeTickets,
+            int maxCapacity
+    ) {
+        long freeSlots = Math.max(
+                0L,
+                maxCapacity - activeTickets
+        );
+
+        return new AgentWorkloadResponse(
+                1L,
+                "Agent One",
+                activeTickets,
+                maxCapacity,
+                freeSlots,
+                freeSlots > 0
+        );
+    }
+
+    private AgentCapacityWorkloadResponse execute(
+            int capacity,
+            long activeTickets
+    ) {
+        when(repository.findAll())
+                .thenReturn(List.of(capacity(capacity)));
 
         when(client.getWorkloads(anyList(), anyString()))
-                .thenReturn(List.of(
-                        new AgentWorkloadResponse(
-                                1L, "Agent One", 2, 5, 3, true
-                        )
-                ));
+                .thenReturn(List.of(workload(
+                        activeTickets,
+                        capacity
+                )));
 
-        var result = service.getAgentWorkloads("Bearer test");
+        return service.getAgentWorkloads("Bearer test").get(0);
+    }
 
-        assertEquals(3, result.get(0).freeSlots());
-        assertTrue(result.get(0).available());
+    @Test
+    void shouldCalculateCorrectFreeSlots() {
+
+        AgentCapacityWorkloadResponse result =
+                execute(5, 2);
+
+        assertEquals(5, result.maxCapacity());
+        assertEquals(2, result.activeTickets());
+        assertEquals(3, result.freeSlots());
+        assertTrue(result.available());
+    }
+
+    @Test
+    void shouldRejectAssignmentWhenCapacityIsZero() {
+
+        AgentCapacityWorkloadResponse result =
+                execute(0, 0);
+
+        assertEquals(0, result.freeSlots());
+        assertFalse(result.available());
+    }
+
+    @Test
+    void shouldMarkAgentUnavailableAtFullCapacity() {
+
+        AgentCapacityWorkloadResponse result =
+                execute(5, 5);
+
+        assertEquals(0, result.freeSlots());
+        assertFalse(result.available());
+    }
+
+    @Test
+    void shouldNeverReturnNegativeFreeSlots() {
+
+        AgentCapacityWorkloadResponse result =
+                execute(5, 7);
+
+        assertEquals(0, result.freeSlots());
+        assertFalse(result.available());
+    }
+
+    @Test
+    void shouldSupportAgentWithNoActiveTickets() {
+
+        AgentCapacityWorkloadResponse result =
+                execute(5, 0);
+
+        assertEquals(5, result.freeSlots());
+        assertTrue(result.available());
     }
 
     @Test
     void shouldRejectCapacityMismatch() {
-        AgentCapacity capacity = new AgentCapacity();
-        capacity.setAgentId(1L);
-        capacity.setMaxActive(5);
 
-        when(repository.findAll()).thenReturn(List.of(capacity));
+        when(repository.findAll())
+                .thenReturn(List.of(capacity(5)));
 
         when(client.getWorkloads(anyList(), anyString()))
-                .thenReturn(List.of(
-                        new AgentWorkloadResponse(
-                                1L, "Agent One", 2, 8, 6, true
-                        )
-                ));
+                .thenReturn(List.of(workload(2, 8)));
 
         assertThrows(
                 IllegalStateException.class,
@@ -68,43 +139,17 @@ class AgentWorkloadCapacityConsistencyTest {
     }
 
     @Test
-    void shouldMarkFullAgentUnavailable() {
-        AgentCapacity capacity = new AgentCapacity();
-        capacity.setAgentId(1L);
-        capacity.setMaxActive(2);
+    void shouldRejectMissingWorkload() {
 
-        when(repository.findAll()).thenReturn(List.of(capacity));
+        when(repository.findAll())
+                .thenReturn(List.of(capacity(5)));
 
         when(client.getWorkloads(anyList(), anyString()))
-                .thenReturn(List.of(
-                        new AgentWorkloadResponse(
-                                1L, "Agent One", 2, 2, 0, false
-                        )
-                ));
+                .thenReturn(List.of());
 
-        var result = service.getAgentWorkloads("Bearer test");
-
-        assertEquals(0, result.get(0).freeSlots());
-        assertFalse(result.get(0).available());
-    }
-
-    @Test
-    void shouldSupportZeroWorkloadAgent() {
-        AgentCapacity capacity = new AgentCapacity();
-        capacity.setAgentId(1L);
-        capacity.setMaxActive(5);
-
-        when(repository.findAll()).thenReturn(List.of(capacity));
-
-        when(client.getWorkloads(anyList(), anyString()))
-                .thenReturn(List.of(
-                        new AgentWorkloadResponse(
-                                1L, "Agent One", 0, 5, 5, true
-                        )
-                ));
-
-        var result = service.getAgentWorkloads("Bearer test");
-
-        assertEquals(5, result.get(0).freeSlots());
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.getAgentWorkloads("Bearer test")
+        );
     }
 }
