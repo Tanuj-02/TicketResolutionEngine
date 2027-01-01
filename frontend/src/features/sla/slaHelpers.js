@@ -265,3 +265,116 @@ export function sortAgentTicketsBySla(tickets, slaByTicketId, nowMs = Date.now()
     })
     .map(entry => entry.ticket);
 }
+
+/**
+ * Filters assigned agent tickets by authoritative SLA state.
+ * Supported filters: 'ALL', 'DUE_SOON', 'BREACHED'.
+ *
+ * Resolved/closed tickets and tickets missing SLA records are never included
+ * in active 'DUE_SOON' or 'BREACHED' filters.
+ * Does not mutate the input array or Redux/RTK Query state.
+ */
+export function filterTicketsBySla(tickets, slaByTicketId, slaFilter = 'ALL', nowMs = Date.now()) {
+  if (!Array.isArray(tickets)) return [];
+  if (!slaFilter || slaFilter === 'ALL') {
+    return [...tickets];
+  }
+
+  const lookup = slaByTicketId instanceof Map ? slaByTicketId : new Map();
+  return tickets.filter(ticket => {
+    const sla = lookup.get(ticket.id) || null;
+    const state = deriveSlaState(sla, ticket.status, nowMs);
+    if (slaFilter === 'BREACHED') {
+      return state.key === 'BREACHED';
+    }
+    if (slaFilter === 'DUE_SOON') {
+      return state.key === 'DUE_SOON';
+    }
+    return true;
+  });
+}
+
+/**
+ * Computes full-queue SLA counts for an agent's assigned tickets.
+ * Each unique ticket is counted at most once.
+ * Resolved/closed tickets are excluded from active dueSoon and breached counts.
+ * Tickets missing SLA records are counted under unavailable.
+ */
+export function computeAgentSlaCounts(tickets, slaByTicketId, nowMs = Date.now()) {
+  const counts = { total: 0, dueSoon: 0, breached: 0, unavailable: 0 };
+  if (!Array.isArray(tickets) || !tickets.length) {
+    return counts;
+  }
+
+  const lookup = slaByTicketId instanceof Map ? slaByTicketId : new Map();
+  const seenIds = new Set();
+
+  for (const ticket of tickets) {
+    if (!ticket) continue;
+    if (ticket.id != null) {
+      if (seenIds.has(ticket.id)) continue;
+      seenIds.add(ticket.id);
+    }
+
+    counts.total += 1;
+    const sla = lookup.get(ticket.id) || null;
+    const state = deriveSlaState(sla, ticket.status, nowMs);
+
+    if (state.key === 'BREACHED') {
+      counts.breached += 1;
+    } else if (state.key === 'DUE_SOON') {
+      counts.dueSoon += 1;
+    } else if (state.key === 'UNAVAILABLE') {
+      counts.unavailable += 1;
+    }
+  }
+
+  return counts;
+}
+
+/**
+ * Formats an explicit, unambiguous SLA deadline summary for the agent queue.
+ * Never substitutes warnAt for a missing dueAt deadline.
+ */
+export function formatSlaDueSummary(sla, ticketStatus, nowMs = Date.now()) {
+  const state = deriveSlaState(sla, ticketStatus, nowMs);
+  const dueMs = parseUtcInstant(sla?.dueAt);
+  const isResolved = state.key === 'RESOLVED';
+
+  if (dueMs === null) {
+    return {
+      label: 'No deadline yet',
+      detail: isResolved ? 'No SLA deadline recorded' : 'SLA record pending',
+      utcTitle: null,
+      iso: null,
+      isMissing: true,
+      isResolved,
+    };
+  }
+
+  const iso = new Date(dueMs).toISOString();
+  const label = formatLocalDateTime(iso);
+  const resolvedMs = parseUtcInstant(sla?.resolvedAt);
+
+  if (isResolved) {
+    return {
+      label,
+      detail: resolvedMs !== null
+        ? `Resolved ${formatLocalDateTime(new Date(resolvedMs).toISOString())}`
+        : 'Countdown stopped',
+      utcTitle: `Due (UTC): ${iso}`,
+      iso,
+      isMissing: false,
+      isResolved: true,
+    };
+  }
+
+  return {
+    label,
+    detail: formatRemainingDuration(iso, nowMs),
+    utcTitle: `Due (UTC): ${iso}`,
+    iso,
+    isMissing: false,
+    isResolved: false,
+  };
+}
