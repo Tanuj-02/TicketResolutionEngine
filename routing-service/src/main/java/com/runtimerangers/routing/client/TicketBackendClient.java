@@ -107,4 +107,29 @@ public class TicketBackendClient {
 
     public record CategoryRef(Long id, String name) {
     }
+
+    public void updateAgentCapacity(Long agentId, Integer maxCapacity) {
+        String token = requireBearerToken();
+
+        try {
+            restClient.put()
+                    .uri("/api/admin/agents/{agentId}/capacity", agentId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("maxCapacity", maxCapacity))
+                    .retrieve()
+                    .toBodilessEntity();
+
+        } catch (RestClientResponseException ex) {
+            translateAuthOrBackendError(
+                    ex,
+                    "Agent capacity update failed in ticket backend"
+            );
+        } catch (ResourceAccessException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Cannot connect to ticket backend"
+            );
+        }
+    }
 }
