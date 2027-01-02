@@ -368,6 +368,17 @@ export const api = createApi({
       providesTags: (_result, _error, { ticketId }) => [
         { type: 'Routing', id: `ATTEMPTS_${ticketId}` }
       ]
+    }),
+
+    retryTicketRouting: builder.mutation({
+      query: (ticketId) => ({
+        url: `/api/admin/tickets/${ticketId}/routing-retry`,
+        method: 'POST'
+      }),
+      invalidatesTags: (_result, _error, ticketId) => [
+        'Tickets',
+        { type: 'Routing', id: `ATTEMPTS_${ticketId}` }
+      ]
     })
   })
 });
@@ -405,7 +416,8 @@ export const {
   useSaveAgentShiftsMutation,
   useSaveAgentCapacityMutation,
   useSaveAgentRoutingConfigurationMutation,
-  useTicketRoutingAttemptsQuery
+  useTicketRoutingAttemptsQuery,
+  useRetryTicketRoutingMutation
 } = api;
 export function errorMessage(error) {
   return getApiErrorMessage(error);

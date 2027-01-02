@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
+  useRetryTicketRoutingMutation,
   useTicketQuery,
   useTicketRoutingAttemptsQuery,
   useTicketsQuery,
@@ -16,6 +17,7 @@ import { formatLocalDateTime } from '../sla/slaHelpers';
 import {
   formatFailureReason,
   formatRoutingOutcome,
+  getRetryEligibility,
 } from './routingDiagnosticsHelpers';
 
 const ATTEMPT_PAGE_SIZES = [5, 10, 20];
@@ -72,11 +74,16 @@ export default function RoutingDiagnostics() {
     skip: !effectiveTicketId,
   });
 
+  const [retryTicketRouting, { isLoading: isRetryingRouting }] =
+    useRetryTicketRoutingMutation();
+
   const activeTicket =
     ticketDetail ||
     tickets.find((ticket) => ticket.id === effectiveTicketId) ||
     null;
   const activeFailureReason = formatFailureReason(activeTicket?.assignmentFailureReason);
+  const retryEligibility = getRetryEligibility(activeTicket);
+  const canAdminRetry = role === 'ADMIN' && retryEligibility.eligible;
 
   const {
     currentData: attemptsData,
@@ -109,6 +116,11 @@ export default function RoutingDiagnostics() {
     setLookupError('');
     setSelectedTicketId(Number(trimmed));
     setAttemptsPage(0);
+  }
+
+  async function handleRetryRouting() {
+    if (!canAdminRetry || !effectiveTicketId || isRetryingRouting) return;
+    await retryTicketRouting(effectiveTicketId).unwrap();
   }
 
   function handleAttemptSizeChange(event) {
@@ -307,6 +319,16 @@ export default function RoutingDiagnostics() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {canAdminRetry && (
+                    <button
+                      type="button"
+                      className="button button-primary button-small"
+                      disabled={isRetryingRouting}
+                      onClick={handleRetryRouting}
+                    >
+                      Retry routing
+                    </button>
+                  )}
                   <Link
                     to={`/tickets/${effectiveTicketId}`}
                     className="button button-secondary button-small"

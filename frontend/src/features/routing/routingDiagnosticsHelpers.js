@@ -122,3 +122,26 @@ export function formatRoutingOutcome(outcome) {
 
   return sanitizeReasonFallback(outcome);
 }
+
+/**
+ * Reflects AdminService#retryRouting backend eligibility:
+ * only OPEN and unassigned tickets can be queued for automatic routing retry.
+ */
+export function getRetryEligibility(ticket) {
+  if (!ticket) {
+    return { eligible: false, reason: 'Select a ticket to evaluate retry eligibility.' };
+  }
+  if (ticket.status !== 'OPEN' || ticket.assignedAgentId != null) {
+    return {
+      eligible: false,
+      reason: 'Only OPEN, unassigned tickets are eligible for automatic routing retry.',
+    };
+  }
+  if (ticket.routingRetryPending === true) {
+    return {
+      eligible: false,
+      reason: 'A routing retry is already pending for this ticket.',
+    };
+  }
+  return { eligible: true, reason: null };
+}

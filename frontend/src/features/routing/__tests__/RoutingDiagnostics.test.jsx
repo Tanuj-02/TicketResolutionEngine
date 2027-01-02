@@ -35,6 +35,7 @@ vi.mock('../../../app/api', async (importOriginal) => {
       error: null,
       refetch: vi.fn(),
     }),
+    useRetryTicketRoutingMutation: () => [vi.fn(), { isLoading: false }],
   };
 });
 
