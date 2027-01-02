@@ -3,7 +3,6 @@ package com.runtimerangers.routing.client;
 import com.runtimerangers.routing.dto.AgentWorkloadResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -34,7 +33,7 @@ public class TicketWorkloadClient {
         if (serviceToken.length() < 32) {
             throw new IllegalStateException("ROUTING_SERVICE_TOKEN must contain at least 32 characters");
         }
-        return restClient.post()
+        List<AgentWorkloadResponse> response = restClient.post()
                 .uri("/api/internal/routing/agents/workload")
                 .header("X-Routing-Service-Token", serviceToken)
                 .contentType(MediaType.APPLICATION_JSON)
