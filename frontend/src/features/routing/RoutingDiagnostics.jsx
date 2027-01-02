@@ -13,6 +13,10 @@ import RetryState from '../../components/common/RetryState';
 import Icon from '../../components/Icon';
 import { displayName } from '../../components/format';
 import { formatLocalDateTime } from '../sla/slaHelpers';
+import {
+  formatFailureReason,
+  formatRoutingOutcome,
+} from './routingDiagnosticsHelpers';
 
 const ATTEMPT_PAGE_SIZES = [5, 10, 20];
 
@@ -72,6 +76,7 @@ export default function RoutingDiagnostics() {
     ticketDetail ||
     tickets.find((ticket) => ticket.id === effectiveTicketId) ||
     null;
+  const activeFailureReason = formatFailureReason(activeTicket?.assignmentFailureReason);
 
   const {
     currentData: attemptsData,
@@ -219,8 +224,11 @@ export default function RoutingDiagnostics() {
                           <Badge value={ticket.status} />
                         </div>
                         <p className="mt-1 text-sm truncate">{ticket.title}</p>
-                        <small className="muted">
+                        <small className="muted block">
                           #{ticket.id} · {ticket.priority}
+                          {ticket.assignmentFailureReason
+                            ? ` · ${formatFailureReason(ticket.assignmentFailureReason).label}`
+                            : ''}
                         </small>
                       </button>
                     </li>
@@ -284,6 +292,16 @@ export default function RoutingDiagnostics() {
                           ? displayName(activeTicket.assignedAgentName)
                           : 'Unassigned'}
                       </span>
+                    </div>
+                  )}
+                  {activeTicket && (
+                    <div className="mt-3 rounded-lg border border-(--line) bg-(--soft) px-3 py-2 text-sm">
+                      <span className="font-semibold">Failure reason: </span>
+                      <span>{activeFailureReason.label}</span>
+                      {activeFailureReason.code && (
+                        <code className="ml-2 text-xs">({activeFailureReason.code})</code>
+                      )}
+                      <p className="muted mt-1 text-xs">{activeFailureReason.description}</p>
                     </div>
                   )}
                 </div>
@@ -381,31 +399,40 @@ export default function RoutingDiagnostics() {
                       </tr>
                     </thead>
                     <tbody>
-                      {attempts.map((attempt) => (
-                        <tr key={attempt.eventId}>
-                          <td>
-                            <code className="text-xs">{attempt.eventId}</code>
-                          </td>
-                          <td>#{attempt.ticketId}</td>
-                          <td>
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getOutcomeBadgeClass(
-                                attempt.outcome
-                              )}`}
-                            >
-                              {attempt.outcome}
-                            </span>
-                          </td>
-                          <td>
-                            {attempt.selectedAgentId != null
-                              ? `Agent #${attempt.selectedAgentId}`
-                              : 'None'}
-                          </td>
-                          <td className="date-cell">
-                            {formatLocalDateTime(attempt.decidedAt)}
-                          </td>
-                        </tr>
-                      ))}
+                      {attempts.map((attempt) => {
+                        const outcomeInfo = formatRoutingOutcome(attempt.outcome);
+                        return (
+                          <tr key={attempt.eventId}>
+                            <td>
+                              <code className="text-xs">{attempt.eventId}</code>
+                            </td>
+                            <td>#{attempt.ticketId}</td>
+                            <td>
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getOutcomeBadgeClass(
+                                  attempt.outcome
+                                )}`}
+                              >
+                                {outcomeInfo.label}
+                              </span>
+                              {outcomeInfo.code && (
+                                <div className="mt-1">
+                                  <code className="text-xs">{outcomeInfo.code}</code>
+                                </div>
+                              )}
+                              <p className="muted mt-0.5 text-xs">{outcomeInfo.description}</p>
+                            </td>
+                            <td>
+                              {attempt.selectedAgentId != null
+                                ? `Agent #${attempt.selectedAgentId}`
+                                : 'None'}
+                            </td>
+                            <td className="date-cell">
+                              {formatLocalDateTime(attempt.decidedAt)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
