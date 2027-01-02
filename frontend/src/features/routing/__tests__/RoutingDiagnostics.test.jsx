@@ -2,13 +2,41 @@ import { render, screen } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import authReducer from '../../auth/authSlice';
 import ProtectedRoute from '../../auth/Protected';
 import Layout from '../../../components/Layout';
 import ThemeProvider from '../../../context/ThemeProvider';
 import { api } from '../../../app/api';
 import RoutingDiagnostics from '../RoutingDiagnostics';
+
+vi.mock('../../../app/api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useTicketsQuery: () => ({
+      data: { content: [], totalElements: 0, totalPages: 0 },
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useTicketQuery: () => ({
+      currentData: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+    useTicketRoutingAttemptsQuery: () => ({
+      currentData: undefined,
+      isLoading: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    }),
+  };
+});
 
 function renderWithRole(role, initialEntry = '/admin/routing-diagnostics', isAuthenticated = true) {
   const store = configureStore({
