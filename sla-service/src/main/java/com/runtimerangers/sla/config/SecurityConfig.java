@@ -39,7 +39,7 @@ public class SecurityConfig {
                                         "You do not have permission to perform this action.")))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/sla/session").hasAnyRole("ADMIN", "AGENT")
-                        .requestMatchers("/api/sla/agents/me/tickets").hasRole("AGENT")
+                        .requestMatchers("/api/sla/agents/me/tickets", "/api/sla/agents/me/alerts").hasRole("AGENT")
                         .requestMatchers("/api/sla/tickets/*").hasAnyRole("USER", "AGENT", "ADMIN")
                         .requestMatchers("/api/admin/sla-policies/**").hasRole("ADMIN")
                         .requestMatchers("/api/sla/escalations", "/api/sla/escalations/**").hasRole("ADMIN")
