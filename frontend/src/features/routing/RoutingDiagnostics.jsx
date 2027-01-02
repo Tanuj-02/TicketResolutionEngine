@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import {
@@ -7,7 +7,7 @@ import {
   useTicketRoutingAttemptsQuery,
   useTicketsQuery,
 } from '../../app/api';
-import { Badge, PageTitle } from '../../components/UI';
+import { Alert, Badge, PageTitle } from '../../components/UI';
 import EmptyState from '../../components/common/EmptyState';
 import LoadingState from '../../components/common/LoadingState';
 import RetryState from '../../components/common/RetryState';
@@ -43,6 +43,9 @@ export default function RoutingDiagnostics() {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [attemptsPage, setAttemptsPage] = useState(0);
   const [attemptsSize, setAttemptsSize] = useState(10);
+  const [retryFeedback, setRetryFeedback] = useState(null);
+  const [pendingRetryByTicketId, setPendingRetryByTicketId] = useState({});
+  const retryInFlightRef = useRef(false);
 
   const {
     data: ticketsData,
@@ -74,17 +77,6 @@ export default function RoutingDiagnostics() {
     skip: !effectiveTicketId,
   });
 
-  const [retryTicketRouting, { isLoading: isRetryingRouting }] =
-    useRetryTicketRoutingMutation();
-
-  const activeTicket =
-    ticketDetail ||
-    tickets.find((ticket) => ticket.id === effectiveTicketId) ||
-    null;
-  const activeFailureReason = formatFailureReason(activeTicket?.assignmentFailureReason);
-  const retryEligibility = getRetryEligibility(activeTicket);
-  const canAdminRetry = role === 'ADMIN' && retryEligibility.eligible;
-
   const {
     currentData: attemptsData,
     isLoading: isLoadingAttempts,
@@ -95,6 +87,31 @@ export default function RoutingDiagnostics() {
     { ticketId: effectiveTicketId, page: attemptsPage, size: attemptsSize },
     { skip: !effectiveTicketId }
   );
+
+  const [retryTicketRouting, { isLoading: isRetryingRouting }] =
+    useRetryTicketRoutingMutation();
+
+  const rawActiveTicket =
+    ticketDetail ||
+    tickets.find((ticket) => ticket.id === effectiveTicketId) ||
+    null;
+
+  const isLocalRetryPending = Boolean(
+    effectiveTicketId && pendingRetryByTicketId[effectiveTicketId]
+  );
+  const activeTicket = rawActiveTicket
+    ? {
+        ...rawActiveTicket,
+        routingRetryPending:
+          rawActiveTicket.routingRetryPending === true || isLocalRetryPending,
+      }
+    : null;
+
+  const activeFailureReason = formatFailureReason(activeTicket?.assignmentFailureReason);
+  const retryEligibility = getRetryEligibility(activeTicket);
+  const canAdminRetry = role === 'ADMIN' && activeTicket?.status === 'OPEN' && activeTicket?.assignedAgentId == null;
+  const activeRetryFeedback =
+    retryFeedback && retryFeedback.ticketId === effectiveTicketId ? retryFeedback : null;
 
   const attempts = attemptsData?.content || [];
   const totalAttempts = attemptsData?.totalElements ?? 0;
@@ -118,9 +135,87 @@ export default function RoutingDiagnostics() {
     setAttemptsPage(0);
   }
 
+  function clearPendingRetryForTicket(ticketId) {
+    setPendingRetryByTicketId((prev) => {
+      if (!prev[ticketId]) return prev;
+      const next = { ...prev };
+      delete next[ticketId];
+      return next;
+    });
+  }
+
+  function handleRefreshDiagnostics() {
+    if (!effectiveTicketId) return;
+    clearPendingRetryForTicket(effectiveTicketId);
+    refetchAttempts();
+    refetchTicketDetail();
+    refetchTickets();
+  }
+
   async function handleRetryRouting() {
-    if (!canAdminRetry || !effectiveTicketId || isRetryingRouting) return;
-    await retryTicketRouting(effectiveTicketId).unwrap();
+    if (
+      role !== 'ADMIN' ||
+      !retryEligibility.eligible ||
+      !effectiveTicketId ||
+      isRetryingRouting ||
+      retryInFlightRef.current
+    ) {
+      return;
+    }
+
+    const targetTicketId = effectiveTicketId;
+    retryInFlightRef.current = true;
+    setRetryFeedback(null);
+
+    try {
+      const response = await retryTicketRouting(targetTicketId).unwrap();
+      if (response?.routingRetryPending) {
+        setPendingRetryByTicketId((prev) => ({
+          ...prev,
+          [targetTicketId]: true,
+        }));
+      }
+
+      if (response?.retryAccepted) {
+        setRetryFeedback({
+          ticketId: targetTicketId,
+          type: 'success',
+          message: response.retryEventId
+            ? `Routing retry queued (Event ${response.retryEventId}).`
+            : 'Routing retry queued for automatic assignment.',
+          error: null,
+        });
+      }
+
+      refetchTicketDetail();
+      refetchAttempts();
+      refetchTickets();
+    } catch (error) {
+      if (
+        error?.status === 409 &&
+        typeof error?.data?.message === 'string' &&
+        error.data.message.toLowerCase().includes('already pending')
+      ) {
+        setPendingRetryByTicketId((prev) => ({
+          ...prev,
+          [targetTicketId]: true,
+        }));
+      }
+
+      setRetryFeedback({
+        ticketId: targetTicketId,
+        type: 'error',
+        message: '',
+        error,
+      });
+
+      // Refresh ticket and attempt state so stale retry controls stay in sync with the server.
+      refetchTicketDetail();
+      refetchAttempts();
+      refetchTickets();
+    } finally {
+      retryInFlightRef.current = false;
+    }
   }
 
   function handleAttemptSizeChange(event) {
@@ -323,10 +418,10 @@ export default function RoutingDiagnostics() {
                     <button
                       type="button"
                       className="button button-primary button-small"
-                      disabled={isRetryingRouting}
+                      disabled={isRetryingRouting || !retryEligibility.eligible}
                       onClick={handleRetryRouting}
                     >
-                      Retry routing
+                      {isRetryingRouting ? 'Retrying…' : 'Retry routing'}
                     </button>
                   )}
                   <Link
@@ -340,15 +435,28 @@ export default function RoutingDiagnostics() {
                     className="icon-button"
                     aria-label="Refresh routing attempts"
                     disabled={isFetchingAttempts}
-                    onClick={() => {
-                      refetchAttempts();
-                      if (effectiveTicketId) refetchTicketDetail();
-                    }}
+                    onClick={handleRefreshDiagnostics}
                   >
                     <Icon name="refresh" />
                   </button>
                 </div>
               </div>
+
+              {activeTicket && !retryEligibility.eligible && retryEligibility.reason && (
+                <p className="field-hint mt-3">{retryEligibility.reason}</p>
+              )}
+
+              {activeRetryFeedback?.type === 'error' && (
+                <div className="mt-3">
+                  <Alert error={activeRetryFeedback.error} />
+                </div>
+              )}
+
+              {activeRetryFeedback?.type === 'success' && (
+                <div className="mt-3">
+                  <Alert success>{activeRetryFeedback.message}</Alert>
+                </div>
+              )}
 
               {isLoadingTicketDetail && !activeTicket && (
                 <div className="mt-3">
