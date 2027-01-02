@@ -66,7 +66,8 @@ class RoutingListenerTest {
                 ticket.ticketId(),
                 RoutingOutcome.SELECTED,
                 5L,
-                Instant.parse("2026-12-31T10:01:00Z")
+                Instant.parse("2026-12-31T10:01:00Z"),
+                3
         );
 
         when(json.readValue(payload, TicketCreated.class)).thenReturn(ticket);
@@ -84,7 +85,9 @@ class RoutingListenerTest {
         listener.route(payload);
 
         verify(selection).select(ticket);
-        verify(attempts).saveAndFlush(any(RoutingAttempt.class));
+        ArgumentCaptor<RoutingAttempt> saved = ArgumentCaptor.forClass(RoutingAttempt.class);
+        verify(attempts).saveAndFlush(saved.capture());
+        assertEquals(3, saved.getValue().getSelectedCapacity());
         verify(kafka).send(
                 KafkaTopics.DECIDED,
                 "100",
