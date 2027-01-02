@@ -114,4 +114,36 @@ describe('Routing configuration RTK Query endpoints', () => {
 
     sub.unsubscribe();
   });
+
+  it('requests routing attempts for a ticket with pagination parameters', async () => {
+    const attemptsPage = {
+      content: [
+        {
+          eventId: 'evt-100',
+          ticketId: 100,
+          outcome: 'AT_CAPACITY',
+          selectedAgentId: null,
+          decidedAt: '2027-01-02T10:00:00Z',
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      size: 5,
+      number: 0,
+    };
+    mockAxios.mockResolvedValueOnce({ data: attemptsPage });
+
+    const store = createTestStore();
+    const result = await store.dispatch(
+      api.endpoints.ticketRoutingAttempts.initiate({ ticketId: 100, page: 0, size: 5 })
+    );
+
+    expect(mockAxios).toHaveBeenCalledWith({
+      url: '/api/routing/admin/tickets/100/attempts',
+      method: 'GET',
+      data: undefined,
+      params: { page: 0, size: 5 },
+    });
+    expect(result.data).toEqual(attemptsPage);
+  });
 });
