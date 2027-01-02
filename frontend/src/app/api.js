@@ -358,6 +358,27 @@ export const api = createApi({
         data
       }),
       invalidatesTags: (_result, _error, { agentId }) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
+    }),
+
+    ticketRoutingAttempts: builder.query({
+      query: ({ ticketId, page = 0, size = 10 }) => ({
+        url: `/api/routing/admin/tickets/${ticketId}/attempts`,
+        params: { page, size }
+      }),
+      providesTags: (_result, _error, { ticketId }) => [
+        { type: 'Routing', id: `ATTEMPTS_${ticketId}` }
+      ]
+    }),
+
+    retryTicketRouting: builder.mutation({
+      query: (ticketId) => ({
+        url: `/api/admin/tickets/${ticketId}/routing-retry`,
+        method: 'POST'
+      }),
+      invalidatesTags: (_result, _error, ticketId) => [
+        'Tickets',
+        { type: 'Routing', id: `ATTEMPTS_${ticketId}` }
+      ]
     })
   })
 });
@@ -394,7 +415,9 @@ export const {
   useSaveAgentSkillsMutation,
   useSaveAgentShiftsMutation,
   useSaveAgentCapacityMutation,
-  useSaveAgentRoutingConfigurationMutation
+  useSaveAgentRoutingConfigurationMutation,
+  useTicketRoutingAttemptsQuery,
+  useRetryTicketRoutingMutation
 } = api;
 export function errorMessage(error) {
   return getApiErrorMessage(error);

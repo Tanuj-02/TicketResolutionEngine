@@ -63,6 +63,10 @@ export default function Layout() {
         name: 'Routing setup',
         icon: 'spark'
     }, {
+        to: '/admin/routing-diagnostics',
+        name: 'Routing diagnostics',
+        icon: 'search'
+    }, {
         to: '/admin',
         name: 'Administration',
         icon: 'shield'
@@ -85,7 +89,9 @@ export default function Layout() {
         });
     }
 
-    const current = links.find(link => location.pathname.startsWith(link.to));
+    const current = [...links]
+        .filter(link => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`))
+        .sort((a, b) => b.to.length - a.to.length)[0];
     return <div className="app-shell">
         <a className="skip-link" href="#main-content">Skip to content</a>
         {open && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setOpen(false)}/>}
