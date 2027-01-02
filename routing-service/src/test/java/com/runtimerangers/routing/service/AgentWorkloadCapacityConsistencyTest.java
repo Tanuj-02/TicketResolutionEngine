@@ -62,13 +62,13 @@ class AgentWorkloadCapacityConsistencyTest {
         when(repository.findAll())
                 .thenReturn(List.of(capacity(capacity)));
 
-        when(client.getWorkloads(anyList(), anyString()))
+        when(client.getWorkloads(anyList()))
                 .thenReturn(List.of(workload(
                         activeTickets,
                         capacity
                 )));
 
-        return service.getAgentWorkloads("Bearer test").get(0);
+        return service.getAgentWorkloads().get(0);
     }
 
     @Test
@@ -129,27 +129,24 @@ class AgentWorkloadCapacityConsistencyTest {
         when(repository.findAll())
                 .thenReturn(List.of(capacity(5)));
 
-        when(client.getWorkloads(anyList(), anyString()))
+        when(client.getWorkloads(anyList()))
                 .thenReturn(List.of(workload(2, 8)));
 
         assertThrows(
                 IllegalStateException.class,
-                () -> service.getAgentWorkloads("Bearer test")
+                () -> service.getAgentWorkloads()
         );
     }
 
     @Test
-    void shouldRejectMissingWorkload() {
+    void shouldExcludeMissingWorkloadForDisabledAgent() {
 
         when(repository.findAll())
                 .thenReturn(List.of(capacity(5)));
 
-        when(client.getWorkloads(anyList(), anyString()))
+        when(client.getWorkloads(anyList()))
                 .thenReturn(List.of());
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> service.getAgentWorkloads("Bearer test")
-        );
+        assertTrue(service.getAgentWorkloads().isEmpty());
     }
 }
