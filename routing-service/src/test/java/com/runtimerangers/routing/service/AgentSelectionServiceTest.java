@@ -119,7 +119,7 @@ class AgentSelectionServiceTest {
 
         mockWorkloads(List.of(
                 new AgentCapacityWorkloadResponse(
-                        1L, "Agent One", 5, 5, 0
+                        1L, "Agent One", 5, 5, 0, false
                 )
         ));
 
@@ -150,13 +150,13 @@ class AgentSelectionServiceTest {
 
         mockWorkloads(List.of(
                 new AgentCapacityWorkloadResponse(
-                        3L, "Agent Three", 2, 5, 3
+                        3L, "Agent Three", 2, 5, 3, true
                 ),
                 new AgentCapacityWorkloadResponse(
-                        2L, "Agent Two", 1, 5, 4
+                        2L, "Agent Two", 1, 5, 4, true
                 ),
                 new AgentCapacityWorkloadResponse(
-                        1L, "Agent One", 1, 5, 4
+                        1L, "Agent One", 1, 5, 4, true
                 )
         ));
 
@@ -179,7 +179,7 @@ class AgentSelectionServiceTest {
                 .thenReturn(List.of(activeShift(1L)));
 
         mockWorkloads(List.of(
-                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4)
+                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4, true)
         ));
 
         RoutingDecided result = agentSelectionService.select(ticket);
@@ -218,7 +218,7 @@ class AgentSelectionServiceTest {
                 .thenReturn(List.of(activeShift(1L)));
 
         mockWorkloads(List.of(
-                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4)
+                new AgentCapacityWorkloadResponse(1L, "Agent One", 1, 5, 4, true)
         ));
 
         RoutingDecided result = agentSelectionService.select(ticket);
