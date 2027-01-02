@@ -18,6 +18,7 @@ import com.runtimerangers.ticketresolutionengine.service.AdminService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.runtimerangers.ticketresolutionengine.dto.request.AgentCapacityUpdateRequest;
 
 import java.util.List;
 
@@ -94,5 +95,15 @@ public class AdminController {
         return ResponseEntity.ok(
                 adminService.getAgentWorkloadByIds(request.agentIds())
         );
+    }
+
+    @PutMapping("/agents/{agentId}/capacity")
+    @Operation(summary = "Update authoritative agent capacity (ADMIN)")
+    public ResponseEntity<Void> updateAgentCapacity(
+            @PathVariable Long agentId,
+            @Valid @RequestBody AgentCapacityUpdateRequest request
+    ) {
+        adminService.updateAgentCapacity(agentId, request);
+        return ResponseEntity.noContent().build();
     }
 }

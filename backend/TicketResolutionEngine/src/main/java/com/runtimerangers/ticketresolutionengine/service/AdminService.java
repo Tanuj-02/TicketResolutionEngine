@@ -1,5 +1,7 @@
+
 package com.runtimerangers.ticketresolutionengine.service;
 
+import com.runtimerangers.ticketresolutionengine.dto.request.AgentCapacityUpdateRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.AssignmentRequest;
 import com.runtimerangers.ticketresolutionengine.dto.request.UpdateUserRoleRequest;
 import com.runtimerangers.ticketresolutionengine.dto.response.AgentTicketResponse;
@@ -16,6 +18,7 @@ import com.runtimerangers.ticketresolutionengine.exception.ConflictException;
 import com.runtimerangers.ticketresolutionengine.exception.ResourceNotFoundException;
 import com.runtimerangers.ticketresolutionengine.repository.TicketRepository;
 import com.runtimerangers.ticketresolutionengine.repository.UserRepository;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -64,8 +67,14 @@ public class AdminService {
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
     public void verifyAgent(Long agentId) {
-        User agent = userRepository.findByIdAndRole(agentId, Role.AGENT)
-                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
+
+        User agent = userRepository.findByIdAndRole(
+                        agentId,
+                        Role.AGENT
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Agent not found")
+                );
 
         if (!agent.isEnabled()) {
             throw new BadRequestException("Agent is disabled");
@@ -79,33 +88,81 @@ public class AdminService {
             UpdateUserRoleRequest request
     ) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found")
+                );
+
         user.setRole(request.role());
         userRepository.save(user);
 
         return new UserRoleResponse(
-                user.getId(), user.getUsername(), user.getEmail(), user.getRole()
+                user.getId(),
+                user.getUsername(),
+                user.getEmail(),
+                user.getRole()
         );
     }
 
-    /**
+    /*
      * Manual assignment is serialized on the ticket row with automatic routing.
-     * If this operation obtains the lock first, a later routing decision will see
-     * assignedAgent != null and preserve this manual assignment.
+     * Agent row is also locked to protect capacity checks.
      */
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public AgentTicketResponse assignTicket(AssignmentRequest request) {
 
-        Ticket ticket = ticketRepository.findByIdForUpdate(request.getTicketId())
-                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+        Ticket ticket = ticketRepository.findByIdForUpdate(
+                        request.getTicketId()
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Ticket not found")
+                );
 
-        User agent = userRepository.findByIdAndRoleForUpdate(request.getAssigneeId(), Role.AGENT)
-                .orElseThrow(() -> new ResourceNotFoundException("Agent not found"));
+        User agent = userRepository.findByIdAndRoleForUpdate(
+                        request.getAssigneeId(),
+                        Role.AGENT
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Agent not found")
+                );
 
         if (!agent.isEnabled()) {
             throw new BadRequestException("Agent is disabled");
         }
+
+        // -----------------------------------------
+        // AGENT CAPACITY GUARD
+        // -----------------------------------------
+
+        List<TicketStatus> activeStatuses = List.of(
+                TicketStatus.ASSIGNED,
+                TicketStatus.IN_PROGRESS
+        );
+
+        long activeTickets =
+                ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                        agent.getId(),
+                        activeStatuses
+                );
+
+        // Exclude current ticket if it is already
+        // assigned to this same agent and is active.
+        if (ticket.getAssignedAgent() != null
+                && ticket.getAssignedAgent().getId().equals(agent.getId())
+                && activeStatuses.contains(ticket.getStatus())) {
+
+            activeTickets--;
+        }
+
+        if (activeTickets >= agent.getMaxCapacity()) {
+            throw new BadRequestException(
+                    "Agent has reached maximum ticket capacity"
+            );
+        }
+
+        // -----------------------------------------
+        // ASSIGN TICKET
+        // -----------------------------------------
 
         ticket.setAssignedAgent(agent);
         ticket.setStatus(TicketStatus.ASSIGNED);
@@ -177,43 +234,79 @@ public class AdminService {
 
         return userRepository.findAllByRoleAndEnabledTrue(Role.AGENT)
                 .stream()
-                .map(agent -> new AgentWorkloadResponse(
-                        agent.getId(),
-                        agent.getUsername(),
-                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
-                                agent.getId(),
-                                activeStatuses
-                        )
-                ))
+                .map(agent -> toWorkloadResponse(agent, activeStatuses))
                 .toList();
     }
 
     @PreAuthorize("hasAnyRole('ADMIN', 'ROUTING_SERVICE')")
     @Transactional(readOnly = true)
-    public List<AgentWorkloadResponse> getAgentWorkloadByIds(List<Long> agentIds) {
+    public List<AgentWorkloadResponse> getAgentWorkloadByIds(
+            List<Long> agentIds
+    ) {
 
         List<TicketStatus> activeStatuses = List.of(
                 TicketStatus.ASSIGNED,
                 TicketStatus.IN_PROGRESS
         );
 
-        Set<Long> requestedIds = Set.copyOf(agentIds);
+        return userRepository.findAllByIdInAndRoleAndEnabledTrue(
+                        agentIds.stream().distinct().toList(),
+                        Role.AGENT
+                )
+                .stream()
+                .map(agent -> toWorkloadResponse(agent, activeStatuses))
+                .toList();
+    }
 
-        List<User> agents = userRepository.findAllByIdInAndRoleAndEnabledTrue(
-                agentIds,
-                Role.AGENT
+    private AgentWorkloadResponse toWorkloadResponse(
+            User agent,
+            List<TicketStatus> activeStatuses
+    ) {
+
+        long activeTickets =
+                ticketRepository.countByAssignedAgent_IdAndStatusIn(
+                        agent.getId(),
+                        activeStatuses
+                );
+
+        int maxCapacity = agent.getMaxCapacity();
+
+        long freeSlots = Math.max(
+                0L,
+                maxCapacity - activeTickets
         );
 
-        return agents.stream()
-                .filter(agent -> requestedIds.contains(agent.getId()))
-                .map(agent -> new AgentWorkloadResponse(
-                        agent.getId(),
-                        agent.getUsername(),
-                        ticketRepository.countByAssignedAgent_IdAndStatusIn(
-                                agent.getId(),
-                                activeStatuses
-                        )
-                ))
-                .toList();
+        return new AgentWorkloadResponse(
+                agent.getId(),
+                agent.getUsername(),
+                activeTickets,
+                maxCapacity,
+                freeSlots,
+                freeSlots > 0
+        );
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public void updateAgentCapacity(
+            Long agentId,
+            AgentCapacityUpdateRequest request
+    ) {
+
+        User agent = userRepository.findByIdAndRoleForUpdate(
+                        agentId,
+                        Role.AGENT
+                )
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Agent not found")
+                );
+
+        if (!agent.isEnabled()) {
+            throw new BadRequestException("Agent is disabled");
+        }
+
+        agent.setMaxCapacity(request.maxCapacity());
+
+        userRepository.save(agent);
     }
 }

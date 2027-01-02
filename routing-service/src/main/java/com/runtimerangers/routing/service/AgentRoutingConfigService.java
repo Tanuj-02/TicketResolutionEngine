@@ -152,17 +152,28 @@ public class AgentRoutingConfigService {
         return agentShiftRepository.saveAll(toSave);
     }
 
-    protected AgentCapacity persistCapacity(Long agentId, Integer maxActive) {
+    protected AgentCapacity persistCapacity(
+            Long agentId,
+            Integer maxActive
+    ) {
         if (maxActive == null || maxActive < 0) {
-            throw new BadRequestException("Agent capacity cannot be negative.");
+            throw new BadRequestException(
+                    "Agent capacity cannot be negative."
+            );
         }
+
+        // Ticket Backend is authoritative.
+        ticketBackendClient.updateAgentCapacity(agentId, maxActive);
+
         AgentCapacity capacity = agentCapacityRepository.findById(agentId)
                 .orElseGet(() -> {
                     AgentCapacity created = new AgentCapacity();
                     created.setAgentId(agentId);
                     return created;
                 });
+
         capacity.setMaxActive(maxActive);
+
         return agentCapacityRepository.save(capacity);
     }
 

@@ -2,6 +2,8 @@ package com.runtimerangers.routing.client;
 
 import com.runtimerangers.routing.dto.AgentWorkloadResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -38,6 +40,8 @@ public class TicketWorkloadClient {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("agentIds", agentIds))
                 .retrieve()
-                .body(new org.springframework.core.ParameterizedTypeReference<>() {});
+                .body(new ParameterizedTypeReference<>() {});
+
+        return response == null ? List.of() : response;
     }
 }
