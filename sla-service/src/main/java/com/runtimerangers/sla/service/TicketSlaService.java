@@ -156,7 +156,7 @@ public class TicketSlaService {
         );
     }
 
-    private SlaEvaluation evaluateState(TicketDeadline deadline, List<SlaAlert> alerts, Instant now) {
+    SlaEvaluation evaluateState(TicketDeadline deadline, List<SlaAlert> alerts, Instant now) {
         Instant dueAt = deadline.getDueAt();
         Instant warnAt = deadline.getWarnAt();
         Instant resolvedAt = deadline.getResolvedAt();
@@ -186,6 +186,6 @@ public class TicketSlaService {
         return new SlaEvaluation("ON_TRACK", null);
     }
 
-    private record SlaEvaluation(String status, String outcome) {
+    record SlaEvaluation(String status, String outcome) {
     }
 }

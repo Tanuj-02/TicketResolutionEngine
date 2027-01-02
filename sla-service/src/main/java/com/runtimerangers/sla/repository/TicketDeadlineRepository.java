@@ -107,4 +107,201 @@ public interface TicketDeadlineRepository extends JpaRepository<TicketDeadline, 
               AND (:priority IS NULL OR UPPER(d.priority) = :priority)
             """)
     long countResolvedLate(@Param("priority") String priority);
+
+    @Query(
+            value = """
+                    SELECT d FROM TicketDeadline d
+                    WHERE d.ticketId IN :ticketIds
+                      AND d.dueAt IS NOT NULL
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                      AND (
+                            (
+                              d.resolvedAt IS NULL
+                              AND d.ticketId NOT IN :solvedTicketIds
+                              AND (
+                                    (:type IS NULL AND (
+                                          d.dueAt < :now
+                                       OR (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind IN ('WARNING', 'BREACH'))
+                                    ))
+                                 OR (:type = 'BREACH' AND (
+                                          d.dueAt < :now
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ))
+                                 OR (:type = 'WARNING' AND NOT (
+                                          d.dueAt < :now
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ) AND (
+                                          (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING')
+                                    ))
+                              )
+                            )
+                         OR (
+                              :includeResolved = true
+                              AND (d.resolvedAt IS NOT NULL OR d.ticketId IN :solvedTicketIds)
+                              AND (
+                                    (:type IS NULL AND (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind IN ('WARNING', 'BREACH'))
+                                    ))
+                                 OR (:type = 'BREACH' AND (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ))
+                                 OR (:type = 'WARNING' AND NOT (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ) AND EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING'))
+                              )
+                            )
+                      )
+                    """,
+            countQuery = """
+                    SELECT COUNT(d) FROM TicketDeadline d
+                    WHERE d.ticketId IN :ticketIds
+                      AND d.dueAt IS NOT NULL
+                      AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+                      AND (
+                            (
+                              d.resolvedAt IS NULL
+                              AND d.ticketId NOT IN :solvedTicketIds
+                              AND (
+                                    (:type IS NULL AND (
+                                          d.dueAt < :now
+                                       OR (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind IN ('WARNING', 'BREACH'))
+                                    ))
+                                 OR (:type = 'BREACH' AND (
+                                          d.dueAt < :now
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ))
+                                 OR (:type = 'WARNING' AND NOT (
+                                          d.dueAt < :now
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ) AND (
+                                          (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING')
+                                    ))
+                              )
+                            )
+                         OR (
+                              :includeResolved = true
+                              AND (d.resolvedAt IS NOT NULL OR d.ticketId IN :solvedTicketIds)
+                              AND (
+                                    (:type IS NULL AND (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind IN ('WARNING', 'BREACH'))
+                                    ))
+                                 OR (:type = 'BREACH' AND (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ))
+                                 OR (:type = 'WARNING' AND NOT (
+                                          (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                                       OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                                    ) AND EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING'))
+                              )
+                            )
+                      )
+                    """
+    )
+    Page<TicketDeadline> findAgentAlertDeadlines(
+            @Param("ticketIds") Collection<Long> ticketIds,
+            @Param("solvedTicketIds") Collection<Long> solvedTicketIds,
+            @Param("now") Instant now,
+            @Param("priority") String priority,
+            @Param("type") String type,
+            @Param("includeResolved") boolean includeResolved,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM TicketDeadline d
+            WHERE d.ticketId IN :ticketIds
+              AND d.dueAt IS NOT NULL
+              AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+              AND (
+                    (
+                      d.resolvedAt IS NULL
+                      AND d.ticketId NOT IN :solvedTicketIds
+                      AND NOT (
+                            d.dueAt < :now
+                         OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                      )
+                      AND (
+                            (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                         OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING')
+                      )
+                    )
+                 OR (
+                      :includeResolved = true
+                      AND (d.resolvedAt IS NOT NULL OR d.ticketId IN :solvedTicketIds)
+                      AND NOT (
+                            (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                         OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                      )
+                      AND EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'WARNING')
+                    )
+              )
+            """)
+    long countAgentWarningAlerts(
+            @Param("ticketIds") Collection<Long> ticketIds,
+            @Param("solvedTicketIds") Collection<Long> solvedTicketIds,
+            @Param("now") Instant now,
+            @Param("priority") String priority,
+            @Param("includeResolved") boolean includeResolved
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM TicketDeadline d
+            WHERE d.ticketId IN :ticketIds
+              AND d.dueAt IS NOT NULL
+              AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+              AND (
+                    (
+                      d.resolvedAt IS NULL
+                      AND d.ticketId NOT IN :solvedTicketIds
+                      AND (
+                            d.dueAt < :now
+                         OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                      )
+                    )
+                 OR (
+                      :includeResolved = true
+                      AND (d.resolvedAt IS NOT NULL OR d.ticketId IN :solvedTicketIds)
+                      AND (
+                            (d.resolvedAt IS NOT NULL AND d.resolvedAt > d.dueAt)
+                         OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind = 'BREACH')
+                      )
+                    )
+              )
+            """)
+    long countAgentBreachAlerts(
+            @Param("ticketIds") Collection<Long> ticketIds,
+            @Param("solvedTicketIds") Collection<Long> solvedTicketIds,
+            @Param("now") Instant now,
+            @Param("priority") String priority,
+            @Param("includeResolved") boolean includeResolved
+    );
+
+    @Query("""
+            SELECT COUNT(d) FROM TicketDeadline d
+            WHERE d.ticketId IN :ticketIds
+              AND d.dueAt IS NOT NULL
+              AND d.resolvedAt IS NULL
+              AND d.ticketId NOT IN :solvedTicketIds
+              AND (:priority IS NULL OR UPPER(d.priority) = :priority)
+              AND (
+                    d.dueAt < :now
+                 OR (d.warnAt IS NOT NULL AND d.warnAt <= :now)
+                 OR EXISTS (SELECT 1 FROM SlaAlert a WHERE a.ticketId = d.ticketId AND a.kind IN ('WARNING', 'BREACH'))
+              )
+            """)
+    long countAgentActiveAlerts(
+            @Param("ticketIds") Collection<Long> ticketIds,
+            @Param("solvedTicketIds") Collection<Long> solvedTicketIds,
+            @Param("now") Instant now,
+            @Param("priority") String priority
+    );
 }
