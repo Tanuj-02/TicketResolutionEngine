@@ -29,7 +29,7 @@ class AgentWorkloadServiceTest {
         when(repository.findAll()).thenReturn(capacities);
         when(client.getWorkloads(anyList())).thenAnswer(call -> {
             List<Long> ids = call.getArgument(0);
-            return ids.stream().map(id -> new AgentWorkloadResponse(id, "Agent " + id, 1)).toList();
+            return ids.stream().map(id -> new AgentWorkloadResponse(id, "Agent " + id, 1, 3, 2, true)).toList();
         });
 
         var rows = new AgentWorkloadService(repository, client).getAgentWorkloads();
@@ -58,7 +58,7 @@ class AgentWorkloadServiceTest {
         // Backend returns only the enabled agent.
         when(client.getWorkloads(anyList()))
                 .thenReturn(List.of(
-                        new AgentWorkloadResponse(1L, "Agent 1", 1)
+                        new AgentWorkloadResponse(1L, "Agent 1", 1, 3, 2, true)
                 ));
 
         var rows = new AgentWorkloadService(repository, client)

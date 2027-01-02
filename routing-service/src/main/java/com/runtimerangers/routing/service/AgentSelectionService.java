@@ -121,7 +121,7 @@ public class AgentSelectionService implements AgentSelection {
                 RoutingOutcome.SELECTED,
                 selectedAgent.agentId(),
                 now,
-                selectedAgent.capacity()
+                selectedAgent.maxCapacity()
         );
     }
 }
