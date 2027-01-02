@@ -12,15 +12,16 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 /**
- * Exposes SLA warning and breach alerts strictly scoped to tickets assigned
- * to the authenticated agent. Agent identity is derived solely from the
- * validated bearer JWT; client-supplied agent IDs are never accepted.
+ * Exposes paginated, filtered SLA warning and breach alerts strictly scoped to
+ * tickets assigned to the authenticated agent. Agent identity is derived solely
+ * from the validated bearer JWT; client-supplied agent IDs are never accepted.
  */
 @RestController
 @RequestMapping("/api/sla/agents")
@@ -33,7 +34,16 @@ public class AgentSlaAlertController {
 
     @GetMapping("/me/alerts")
     public ResponseEntity<AgentSlaAlertPageResponse> getMyAlerts(
-            @AuthenticationPrincipal Jwt jwt
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String priority,
+            @RequestParam(required = false) String ticketStatus,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean includeResolved,
+            @RequestParam(defaultValue = "dueAt") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir
     ) {
         if (jwt == null || !(jwt.getClaim("userId") instanceof Number userIdNumber)) {
             throw new ResponseStatusException(
@@ -51,6 +61,17 @@ public class AgentSlaAlertController {
                         && ticket.assignedAgentId() == agentId)
                 .toList();
 
-        return ResponseEntity.ok(agentSlaAlertService.getAlerts(assignedTickets));
+        return ResponseEntity.ok(agentSlaAlertService.getAlerts(
+                assignedTickets,
+                page,
+                size,
+                type,
+                priority,
+                ticketStatus,
+                search,
+                includeResolved,
+                sortBy,
+                sortDir
+        ));
     }
 }

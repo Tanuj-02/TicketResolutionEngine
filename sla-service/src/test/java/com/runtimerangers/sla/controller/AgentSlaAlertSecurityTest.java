@@ -33,6 +33,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -65,17 +66,18 @@ class AgentSlaAlertSecurityTest {
         when(ticketAccessClient.getAssignedTicketsForCurrentAgent(anyString()))
                 .thenReturn(List.of(ownTicket, otherAgentsTicket));
 
-        when(agentSlaAlertService.getAlerts(any())).thenReturn(new AgentSlaAlertPageResponse(
-                List.of(new AgentSlaAlertItemResponse(
-                        42L, "TKT-42", "VPN outage", "IN_PROGRESS", "HIGH",
-                        AgentSlaAlertType.WARNING, true, "DUE_SOON", null,
-                        Instant.parse("2027-01-02T11:30:00Z"),
-                        Instant.parse("2027-01-02T12:00:00Z"),
-                        null, null, List.of()
-                )),
-                0, 10, 1L, 1,
-                new AgentSlaAlertSummaryResponse(1L, 0L, 1L)
-        ));
+        when(agentSlaAlertService.getAlerts(any(), eq(0), eq(10), any(), any(), any(), any(), eq(false), eq("dueAt"), eq("asc")))
+                .thenReturn(new AgentSlaAlertPageResponse(
+                        List.of(new AgentSlaAlertItemResponse(
+                                42L, "TKT-42", "VPN outage", "IN_PROGRESS", "HIGH",
+                                AgentSlaAlertType.WARNING, true, "DUE_SOON", null,
+                                Instant.parse("2027-01-02T11:30:00Z"),
+                                Instant.parse("2027-01-02T12:00:00Z"),
+                                null, null, List.of()
+                        )),
+                        0, 10, 1L, 1,
+                        new AgentSlaAlertSummaryResponse(1L, 0L, 1L)
+                ));
 
         mockMvc.perform(get("/api/sla/agents/me/alerts")
                         .param("agentId", "88")
@@ -86,7 +88,7 @@ class AgentSlaAlertSecurityTest {
                 .andExpect(jsonPath("$.content[0].alertType").value("WARNING"));
 
         ArgumentCaptor<List<AssignedTicketRef>> captor = ArgumentCaptor.forClass(List.class);
-        verify(agentSlaAlertService).getAlerts(captor.capture());
+        verify(agentSlaAlertService).getAlerts(captor.capture(), eq(0), eq(10), any(), any(), any(), any(), eq(false), eq("dueAt"), eq("asc"));
         assertThat(captor.getValue()).containsExactly(ownTicket);
     }
 
