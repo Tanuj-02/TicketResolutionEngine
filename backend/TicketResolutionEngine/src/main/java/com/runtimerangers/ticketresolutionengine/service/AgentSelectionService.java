@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -55,7 +56,7 @@ public class AgentSelectionService {
         if (skilledAgents.isEmpty()) {
             return new AgentSelectionResult(
                     null,
-                    AssignmentFailureReason.NO_AGENT_ON_SHIFT
+                    AssignmentFailureReason.NO_SKILL_MATCH
             );
         }
 
@@ -71,7 +72,7 @@ public class AgentSelectionService {
                         Function.identity()
                 ));
 
-        LocalTime ticketTime = LocalTime.now();
+        LocalTime ticketTime = LocalTime.now(ZoneOffset.UTC);
 
         List<User> agentsOnShift = skilledAgents.stream()
                 .filter(agent -> {

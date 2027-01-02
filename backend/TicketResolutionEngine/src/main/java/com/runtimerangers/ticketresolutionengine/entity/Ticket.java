@@ -11,6 +11,7 @@ import lombok.Setter;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(
@@ -59,6 +60,13 @@ public class Ticket {
     @Enumerated(EnumType.STRING)
     @Column(name = "assignment_failure_reason", length = 50)
     private AssignmentFailureReason assignmentFailureReason;
+
+    // Tracks whether an admin-triggered routing retry is currently awaiting a decision.
+    @Column(name = "routing_retry_pending", nullable = false)
+    private boolean routingRetryPending = false;
+
+    @Column(name = "active_routing_event_id")
+    private UUID activeRoutingEventId;
 
     // Employee who created the ticket.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

@@ -1,6 +1,7 @@
 package com.runtimerangers.ticketresolutionengine.config;
 
 import com.runtimerangers.ticketresolutionengine.filters.JwtAuthenticationFilter;
+import com.runtimerangers.ticketresolutionengine.filters.RoutingServiceAuthenticationFilter;
 import com.runtimerangers.ticketresolutionengine.service.CustomUserDetailsService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -34,11 +35,14 @@ public class SecurityConfig {
     }
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final RoutingServiceAuthenticationFilter routingServiceAuthenticationFilter;
     private final CustomUserDetailsService userDetailService;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
+                          RoutingServiceAuthenticationFilter routingServiceAuthenticationFilter,
                           CustomUserDetailsService userDetailService){
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.routingServiceAuthenticationFilter = routingServiceAuthenticationFilter;
         this.userDetailService = userDetailService;
     }
     @Bean
@@ -82,6 +86,9 @@ public class SecurityConfig {
                                 swaggerUiPath,
                                 swaggerUiPath + "/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/internal/routing/agents/workload")
+                        .hasRole("ROUTING_SERVICE")
+                        .requestMatchers("/api/internal/**").denyAll()
                         //Admin endpoints
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")
@@ -107,6 +114,7 @@ public class SecurityConfig {
                     response.getWriter().write("{\"message\":\"You do not have permission to perform this action\"}");
                 }))
                 .authenticationProvider(authenticationProvider())
+                .addFilterBefore(routingServiceAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

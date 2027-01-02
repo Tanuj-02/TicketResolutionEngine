@@ -94,7 +94,7 @@ class TicketResolutionOutboxTest {
         ticket.setAssignedAgent(agent);
         ticket.setStatus(TicketStatus.IN_PROGRESS);
 
-        when(ticketRepository.findByIdAndAssignedAgent_Id(42L, 17L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AgentTicketResponse response = agentService.provideResolution(17L, 42L, new ResolutionRequest("  Reset router  "));
@@ -131,7 +131,7 @@ class TicketResolutionOutboxTest {
         ticket.setResolution("Fixed DNS");
         ticket.setStatus(TicketStatus.IN_PROGRESS);
 
-        when(ticketRepository.findByIdAndAssignedAgent_Id(42L, 17L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AgentTicketResponse response = agentService.updateStatus(17L, 42L, new StatusUpdateRequest(TicketStatus.RESOLVED));
@@ -152,7 +152,7 @@ class TicketResolutionOutboxTest {
         ticket.setStatus(TicketStatus.RESOLVED);
         ticket.setResolvedAt(Instant.parse("2026-12-27T06:00:00Z"));
 
-        when(ticketRepository.findByIdAndAssignedAgent_Id(42L, 17L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
 
         assertThrows(BadRequestException.class,
                 () -> agentService.provideResolution(17L, 42L, new ResolutionRequest("Another resolution")));
@@ -176,12 +176,60 @@ class TicketResolutionOutboxTest {
         ticket.setId(42L);
         ticket.setStatus(TicketStatus.IN_PROGRESS);
 
-        when(ticketRepository.findByIdAndAssignedAgent_Id(42L, 17L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
         when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
         when(outboxEventRepository.save(any(OutboxEvent.class)))
                 .thenThrow(new IllegalStateException("Outbox DB failure"));
 
         assertThrows(IllegalStateException.class,
                 () -> agentService.provideResolution(17L, 42L, new ResolutionRequest("Fixed")));
+    }
+
+    @Test
+    void resolutionAfterClosure_throwsAndDoesNotEmitEvent() {
+        TicketOutboxService outboxService = mock(TicketOutboxService.class);
+        AgentService agentService = new AgentService(ticketRepository, outboxService);
+
+        Instant originalResolvedAt = Instant.parse("2026-12-28T06:00:00Z");
+        Ticket ticket = new Ticket("Wi-Fi", "Desc", new TicketCategory(5L, "Net", "Net"), Priority.HIGH,
+                User.builder().id(10L).build());
+        ticket.setId(42L);
+        ticket.setStatus(TicketStatus.CLOSED);
+        ticket.setResolution("Fixed earlier");
+        ticket.setResolvedAt(originalResolvedAt);
+
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
+
+        assertThrows(BadRequestException.class,
+                () -> agentService.provideResolution(17L, 42L, new ResolutionRequest("Second fix")));
+        assertThrows(BadRequestException.class,
+                () -> agentService.updateStatus(17L, 42L, new StatusUpdateRequest(TicketStatus.RESOLVED)));
+
+        assertEquals(originalResolvedAt, ticket.getResolvedAt());
+        verifyNoInteractions(outboxService);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void closingResolvedTicket_preservesResolvedAtAndDoesNotEmitSecondResolvedEvent() {
+        TicketOutboxService outboxService = mock(TicketOutboxService.class);
+        AgentService agentService = new AgentService(ticketRepository, outboxService);
+
+        Instant originalResolvedAt = Instant.parse("2026-12-28T06:00:00Z");
+        Ticket ticket = new Ticket("Wi-Fi", "Desc", new TicketCategory(5L, "Net", "Net"), Priority.HIGH,
+                User.builder().id(10L).build());
+        ticket.setId(42L);
+        ticket.setStatus(TicketStatus.RESOLVED);
+        ticket.setResolution("Fixed earlier");
+        ticket.setResolvedAt(originalResolvedAt);
+
+        when(ticketRepository.findByIdAndAssignedAgentIdForUpdate(42L, 17L)).thenReturn(Optional.of(ticket));
+        when(ticketRepository.save(any(Ticket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AgentTicketResponse response = agentService.updateStatus(17L, 42L, new StatusUpdateRequest(TicketStatus.CLOSED));
+
+        assertEquals(TicketStatus.CLOSED, response.status());
+        assertEquals(originalResolvedAt, ticket.getResolvedAt());
+        verifyNoInteractions(outboxService);
     }
 }

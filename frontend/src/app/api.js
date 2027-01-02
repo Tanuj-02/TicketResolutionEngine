@@ -39,7 +39,7 @@ export const api = createApi({
       };
     }
   },
-  tagTypes: ['Tickets', 'Categories', 'Users', 'Incidents', 'Sla'],
+  tagTypes: ['Tickets', 'Categories', 'Users', 'Incidents', 'Sla', 'Routing'],
   endpoints: builder => ({
     users: builder.query({
       query: ({ search = '', role, enabled, page = 0 }) => ({
@@ -135,7 +135,7 @@ export const api = createApi({
           status
         }
       }),
-      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }]
+      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }, { type: 'Sla', id: 'AGENT_QUEUE' }]
     }),
     resolveTicket: builder.mutation({
       query: ({
@@ -148,7 +148,7 @@ export const api = createApi({
           resolution
         }
       }),
-      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }]
+      invalidatesTags: (_result, _error, { id }) => ['Tickets', { type: 'Sla', id }, { type: 'Sla', id: 'AGENT_QUEUE' }]
     }),
     updateRole: builder.mutation({
       query: ({
@@ -249,6 +249,14 @@ export const api = createApi({
       providesTags: (_result, _error, ticketId) => [{ type: 'Sla', id: ticketId }]
     }),
 
+    // Authenticated agent's bulk SLA queue (served by sla-service on port 8083)
+    agentSlaQueue: builder.query({
+      query: () => ({
+        url: '/api/sla/agents/me/tickets'
+      }),
+      providesTags: [{ type: 'Sla', id: 'AGENT_QUEUE' }]
+    }),
+
     // Admin SLA escalation queue (served by sla-service on port 8083)
     slaEscalations: builder.query({
       query: ({ page = 0, size = 10, priority, status } = {}) => ({
@@ -261,6 +269,95 @@ export const api = createApi({
         }
       }),
       providesTags: [{ type: 'Sla', id: 'ESCALATIONS' }]
+    }),
+
+    // Routing configuration endpoints (served by routing-service on port 8082)
+    routingSkills: builder.query({
+      query: (active) => ({
+        url: '/api/routing/skills',
+        params: active === undefined ? undefined : { active }
+      }),
+      providesTags: [{ type: 'Routing', id: 'SKILLS' }]
+    }),
+
+    createRoutingSkill: builder.mutation({
+      query: (data) => ({
+        url: '/api/routing/skills',
+        method: 'POST',
+        data
+      }),
+      invalidatesTags: [{ type: 'Routing', id: 'SKILLS' }]
+    }),
+
+    updateRoutingSkill: builder.mutation({
+      query: ({ skillId, ...data }) => ({
+        url: `/api/routing/skills/${skillId}`,
+        method: 'PUT',
+        data
+      }),
+      invalidatesTags: [
+        { type: 'Routing', id: 'SKILLS' },
+        { type: 'Routing', id: 'CATEGORY_MAPPINGS' }
+      ]
+    }),
+
+    categorySkillMappings: builder.query({
+      query: () => ({
+        url: '/api/routing/categories'
+      }),
+      providesTags: [{ type: 'Routing', id: 'CATEGORY_MAPPINGS' }]
+    }),
+
+    saveCategorySkill: builder.mutation({
+      query: ({ categoryId, skillId }) => ({
+        url: `/api/routing/categories/${categoryId}/skill`,
+        method: 'PUT',
+        data: { skillId }
+      }),
+      invalidatesTags: [{ type: 'Routing', id: 'CATEGORY_MAPPINGS' }]
+    }),
+
+    agentRoutingConfiguration: builder.query({
+      query: (agentId) => ({
+        url: `/api/routing/agents/${agentId}/configuration`
+      }),
+      providesTags: (_result, _error, agentId) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
+    }),
+
+    saveAgentSkills: builder.mutation({
+      query: ({ agentId, skillIds }) => ({
+        url: `/api/routing/agents/${agentId}/skills`,
+        method: 'PUT',
+        data: { skillIds }
+      }),
+      invalidatesTags: (_result, _error, { agentId }) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
+    }),
+
+    saveAgentShifts: builder.mutation({
+      query: ({ agentId, shifts }) => ({
+        url: `/api/routing/agents/${agentId}/shift`,
+        method: 'PUT',
+        data: { shifts }
+      }),
+      invalidatesTags: (_result, _error, { agentId }) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
+    }),
+
+    saveAgentCapacity: builder.mutation({
+      query: ({ agentId, maxActive }) => ({
+        url: `/api/routing/agents/${agentId}/capacity`,
+        method: 'PUT',
+        data: { maxActive }
+      }),
+      invalidatesTags: (_result, _error, { agentId }) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
+    }),
+
+    saveAgentRoutingConfiguration: builder.mutation({
+      query: ({ agentId, ...data }) => ({
+        url: `/api/routing/agents/${agentId}/configuration`,
+        method: 'PUT',
+        data
+      }),
+      invalidatesTags: (_result, _error, { agentId }) => [{ type: 'Routing', id: `AGENT_${agentId}` }]
     })
   })
 });
@@ -286,7 +383,18 @@ export const {
   useAddInvestigationNoteMutation,
   useResolveIncidentMutation,
   useTicketSlaQuery,
-  useSlaEscalationsQuery
+  useAgentSlaQueueQuery,
+  useSlaEscalationsQuery,
+  useRoutingSkillsQuery,
+  useCreateRoutingSkillMutation,
+  useUpdateRoutingSkillMutation,
+  useCategorySkillMappingsQuery,
+  useSaveCategorySkillMutation,
+  useAgentRoutingConfigurationQuery,
+  useSaveAgentSkillsMutation,
+  useSaveAgentShiftsMutation,
+  useSaveAgentCapacityMutation,
+  useSaveAgentRoutingConfigurationMutation
 } = api;
 export function errorMessage(error) {
   return getApiErrorMessage(error);

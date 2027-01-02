@@ -59,3 +59,16 @@ Returns the single-ticket SLA deadline, applied policy metadata, persisted alert
 - **Response fields:** `ticketId`, `priority`, `targetMinutes`, `warningLeadMinutes`, `createdAt`, `warnAt`, `dueAt`, `resolvedAt`, `status` (`PENDING_CREATION`, `ON_TRACK`, `DUE_SOON`, `BREACHED`, `RESOLVED_ON_TIME`, `RESOLVED_LATE`), `outcome` (`ON_TIME`, `LATE`, or `null`), and `alerts` (`[{ kind, triggeredAt }]`).
 - **State rules:** `resolvedAt <= dueAt` is `RESOLVED_ON_TIME` (`ON_TIME`); `resolvedAt > dueAt` is `RESOLVED_LATE` (`LATE`). For unresolved tickets with a `dueAt`, `now > dueAt` or a persisted `BREACH` alert yields `BREACHED`; `now >= warnAt` or a persisted `WARNING` alert yields `DUE_SOON`; otherwise `ON_TRACK`.
 - **Error responses:** `400` for invalid or non-positive `ticketId`, `401` for missing/invalid JWT, `403` for unauthorized user/agent, `404` for nonexistent ticket or missing SLA record, and `503` if the Ticket Service is unreachable.
+
+## Agent SLA queue API
+
+`GET /api/sla/agents/me/tickets`
+
+Returns a bulk list of SLA summaries for all tickets assigned to the authenticated agent.
+
+- **Authorization:** Requires a valid bearer JWT with `ROLE_AGENT` and a numeric `userId` claim. Agent identity is derived solely from the JWT; client-supplied agent IDs are never accepted. `USER` and `ADMIN` requests receive `403 Forbidden`; unauthenticated or invalid JWT requests receive `401 Unauthorized`.
+- **Upstream lookup & batching:** Calls Ticket Service `GET /api/agents/tickets` with the caller's bearer token, cross-checks `assignedAgentId` against the JWT `userId`, and batch-loads `ticket_deadlines` and `sla_alerts` in two repository queries (no N+1).
+- **Response fields:** Array of objects with `ticketId`, `ticketCode`, `title`, `ticketStatus`, `priority`, `warnAt`, `dueAt`, `resolvedAt`, `status` (`SLA_UNAVAILABLE`, `PENDING_CREATION`, `ON_TRACK`, `DUE_SOON`, `BREACHED`, `RESOLVED_ON_TIME`, `RESOLVED_LATE`), `outcome` (`ON_TIME`, `LATE`, or `null`), and `alerts` (`[{ kind, triggeredAt }]`).
+- **Edge cases:** Empty queues return `[]` without querying SLA tables. Assigned tickets missing a `ticket_deadlines` row return `status: "SLA_UNAVAILABLE"` with null SLA timestamps rather than failing the queue.
+- **Error responses:** `401` for missing/invalid JWT or missing `userId` claim, `403` for non-`AGENT` roles, and `503` if the Ticket Service is unreachable.
+- **Frontend queue behavior (`TicketList.jsx`):** Provides `All`, `Due soon`, and `Breached` filters derived from authoritative SLA state (excluding resolved/closed tickets and missing-SLA rows from active warning/breach filters), full-queue summary counts (`Assigned tickets`, `Due soon`, `Active breached`, plus awaiting-SLA count), browser-local `dueAt` display with UTC tooltip (never substituting `warnAt`), and distinct loading, empty-queue, filtered-empty, unavailable-SLA, and retryable error states.

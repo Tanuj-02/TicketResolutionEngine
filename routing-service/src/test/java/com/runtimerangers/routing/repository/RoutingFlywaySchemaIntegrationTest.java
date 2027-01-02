@@ -5,6 +5,8 @@ import com.runtimerangers.routing.entity.AgentShift;
 import com.runtimerangers.routing.entity.AgentSkill;
 import com.runtimerangers.routing.entity.CategorySkill;
 import com.runtimerangers.routing.entity.Skill;
+import com.runtimerangers.routing.entity.RoutingAttempt;
+import com.runtimerangers.routing.entity.RoutingOutcome;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -38,6 +40,27 @@ class RoutingFlywaySchemaIntegrationTest {
 
     @Autowired
     private AgentCapacityRepository agentCapacityRepository;
+
+    @Autowired
+    private RoutingAttemptRepository routingAttemptRepository;
+
+    @Test
+    void routingDecisionRetainsSelectedCapacityForReplay() {
+        RoutingAttempt attempt = new RoutingAttempt();
+        attempt.setEventId("5d785029-d6d4-4b6a-a715-0c7ecaed4b4c");
+        attempt.setTicketId(42L);
+        attempt.setOutcome(RoutingOutcome.SELECTED);
+        attempt.setSelectedAgentId(7L);
+        attempt.setSelectedCapacity(3);
+        attempt.setDecidedAt(Instant.parse("2026-12-31T10:00:00Z"));
+
+        routingAttemptRepository.saveAndFlush(attempt);
+
+        assertThat(routingAttemptRepository.findById(attempt.getEventId()))
+                .get()
+                .extracting(RoutingAttempt::getSelectedCapacity)
+                .isEqualTo(3);
+    }
 
     @Test
     void flywayMigrationsAndJpaEntities_persistAndQueryAcrossAllRoutingTables() {

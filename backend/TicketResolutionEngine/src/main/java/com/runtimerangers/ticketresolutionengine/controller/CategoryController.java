@@ -28,15 +28,25 @@ public class CategoryController {
     @Operation(summary = "List ticket categories")
     public List<CategoryResponse> list() {
         return categories.findAll().stream().map(category -> new CategoryResponse(
-                category.getId(), category.getName(), category.getDescription())).toList();
+                category.getId(), category.getName(), category.getDescription(),category.getRequiredSkill())).toList();
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Create a ticket category (ADMIN)")
     public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryRequest request) {
-        TicketCategory category = categories.save(new TicketCategory(null, request.getName().trim(), request.getDescription()));
+        TicketCategory category = new TicketCategory(
+                null,
+                request.getName().trim(),
+                request.getDescription()
+        );
+        category.setRequiredSkill(request.getRequiredSkill());
+        category = categories.save(category);
         return ResponseEntity.status(201).body(new CategoryResponse(
-                category.getId(), category.getName(), category.getDescription()));
+                category.getId(),
+                category.getName(),
+                category.getDescription(),
+                category.getRequiredSkill()
+        ));
     }
 }

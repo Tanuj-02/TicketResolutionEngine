@@ -12,6 +12,8 @@ public interface AgentShiftRepository extends JpaRepository<AgentShift, Long> {
 
     List<AgentShift> findByAgentIdOrderByStartsAtAsc(Long agentId);
 
+    List<AgentShift> findByAgentIdIn(List<Long> agentIds);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM AgentShift s WHERE s.agentId = :agentId")
     void deleteAllByAgentId(@Param("agentId") Long agentId);

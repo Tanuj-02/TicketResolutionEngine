@@ -23,6 +23,14 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findByIdAndAssignedAgent_Id(Long ticketId, Long agentId);
 
+    // Used by agent status/resolution updates to serialize concurrent transitions on the same ticket.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Ticket t where t.id = :ticketId and t.assignedAgent.id = :agentId")
+    Optional<Ticket> findByIdAndAssignedAgentIdForUpdate(
+            @Param("ticketId") Long ticketId,
+            @Param("agentId") Long agentId
+    );
+
     // Used by routing and manual assignment to serialize updates to the same ticket.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Ticket t where t.id = :ticketId")

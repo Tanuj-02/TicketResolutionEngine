@@ -105,4 +105,37 @@ describe('SLA RTK Query endpoint', () => {
     });
     expect(result.data).toEqual(escalationPage);
   });
+
+  it('requests /api/sla/agents/me/tickets and invalidates queue cache on resolve', async () => {
+    const initialQueue = [{ ticketId: 42, status: 'DUE_SOON', resolvedAt: null }];
+    const updatedQueue = [{ ticketId: 42, status: 'RESOLVED_ON_TIME', resolvedAt: '2026-12-30T11:55:00Z' }];
+
+    mockAxios
+      .mockResolvedValueOnce({ data: initialQueue })
+      .mockResolvedValueOnce({ data: { id: 42, status: 'RESOLVED' } })
+      .mockResolvedValueOnce({ data: updatedQueue });
+
+    const store = createTestStore();
+    const sub = store.dispatch(api.endpoints.agentSlaQueue.initiate());
+    await sub;
+
+    expect(mockAxios).toHaveBeenCalledWith({
+      url: '/api/sla/agents/me/tickets',
+      method: 'GET',
+      data: undefined,
+      params: undefined,
+    });
+
+    await store.dispatch(
+      api.endpoints.resolveTicket.initiate({ id: 42, resolution: 'Fixed' })
+    );
+
+    await vi.waitFor(() => {
+      const state = api.endpoints.agentSlaQueue.select()(store.getState());
+      expect(state.data?.[0]?.status).toBe('RESOLVED_ON_TIME');
+    });
+
+    expect(mockAxios).toHaveBeenCalledTimes(3);
+    sub.unsubscribe();
+  });
 });
